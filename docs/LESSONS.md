@@ -253,6 +253,22 @@ that doesn't.
 → `src/components/ui/Modal.tsx`, `logger/SetEntrySheet.tsx`, `logger/MovementPicker.tsx`,
 `sheet-rise` in `global.css`, `src/lib/scrollLock.ts`
 
+### The picker's search field hides under the keyboard, sometimes
+`[argued — not reproduced]` on iOS; the new geometry is `[measured in Chromium]`
+with a faked `visualViewport`.
+The movement picker was a bottom sheet lifted by the keyboard's height. Its
+field sits at the TOP of the panel, so its position depended on two things
+moving at once: how short the filtered list had become, and how tall the
+keyboard was, with iOS reporting the second one late. Hence "sometimes".
+It now hangs from the top edge (`items-start`, `.sheet-panel-top`), so the
+keyboard only shortens the list. iOS can also pan the visual viewport down on
+focus, which leaves `top: 0` off screen: `useViewportInsets` pads the root by
+`offsetTop` as well as by the keyboard.
+**A sheet whose job is typing goes at the top; one whose job is tapping stays at
+the bottom.** Everything else about the sheet contract above is unchanged.
+→ `logger/MovementPicker.tsx`, `ui/Modal.tsx` (`useViewportInsets`),
+`sheet-drop` in `global.css`
+
 ### Whole page flashes ~1s after load, while sitting still
 `[measured in Chromium]`
 A JS entrance animation on server-rendered content. Astro paints the island's

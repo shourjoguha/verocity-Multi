@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { getAllPlans, getMovements, getUserStats } from '@/lib/queries';
+import { getAllPlans, getHolidays, getMovements, getUserStats } from '@/lib/queries';
 import { loadAllLogs } from '@/lib/logStore';
 import { useAuthedQuery } from '@/lib/useAuthedQuery';
+import { holidayLabel, holidayOn } from '@/lib/holidays';
+import type { Holiday } from '@/lib/types';
+import { HolidayGlyph } from '@/components/HolidayScene';
 import { normalizeMovementName, type OverrideMap } from '@/lib/movementTaxonomy';
 import {
   buildReview,
@@ -51,15 +54,16 @@ const shortDate = (d: string) =>
 export default function ReviewView() {
   const { data, loading } = useAuthedQuery(
     async () => {
-      const [logs, plans, stats, movements] = await Promise.all([
+      const [logs, plans, stats, movements, holidays] = await Promise.all([
         loadAllLogs(),
         getAllPlans(supabase),
         getUserStats(supabase),
         getMovements(supabase),
+        getHolidays(),
       ]);
       const overrides: OverrideMap = {};
       for (const m of movements) if (m.taxonomy) overrides[normalizeMovementName(m.name)] = m.taxonomy;
-      return { logs, plans, stats, overrides };
+      return { logs, plans, stats, overrides, holidays };
     },
     { key: 'review:data' },
   );
@@ -136,7 +140,7 @@ export default function ReviewView() {
       </Item>
 
       {review ? (
-        <ReviewBody review={review} />
+        <ReviewBody review={review} holidays={data?.holidays ?? []} />
       ) : (
         <Item>
           <EmptyState>{kind === 'plan' && plans.length === 0 ? 'No plans yet.' : 'Nothing logged in this period.'}</EmptyState>
@@ -146,7 +150,7 @@ export default function ReviewView() {
   );
 }
 
-function ReviewBody({ review: r }: { review: Review }) {
+function ReviewBody({ review: r, holidays }: { review: Review; holidays: Holiday[] }) {
   const w = r.window;
   return (
     <>
@@ -168,14 +172,15 @@ function ReviewBody({ review: r }: { review: Review }) {
             action={
               <span className="inline-flex items-center gap-3">
                 <InfoPopover label="How to read the calendar">
-                  Colour is the session's activity tag; the letter is its plan day or activity.
+                  Colour is the session's activity tag; the letter is its plan day or activity. A hatched cell with a
+                  symbol is a planned break.
                 </InfoPopover>
               </span>
             }
           >
             Frequency
           </SectionHeader>
-          <Calendar review={r} />
+          <Calendar review={r} holidays={holidays} />
         </section>
       </Item>
 
@@ -266,7 +271,7 @@ function ReviewBody({ review: r }: { review: Review }) {
 
 // Week rows, Monday first. Each session is a colour (its activity tag) AND a
 // letter (its plan day or activity), so the grid still reads without colour.
-function Calendar({ review: r }: { review: Review }) {
+function Calendar({ review: r, holidays }: { review: Review; holidays: Holiday[] }) {
   return (
     <div className="rounded-card border border-outline bg-surface p-3">
       <div className="grid grid-cols-[3.25rem_repeat(7,minmax(0,1fr))_2.75rem] gap-[3px] text-[0.65rem] text-muted">
@@ -278,22 +283,28 @@ function Calendar({ review: r }: { review: Review }) {
         ))}
         <span className="text-right">Lifts·days</span>
         {r.calendar.map((wk) => (
-          <CalendarRow key={wk.start} week={wk} />
+          <CalendarRow key={wk.start} week={wk} holidays={holidays} />
         ))}
       </div>
     </div>
   );
 }
 
-function CalendarRow({ week }: { week: Review['calendar'][number] }) {
+// A holiday is drawn, never counted: it adds a strip to the cell and nothing to
+// the row's totals. A day that has both shows both.
+function CalendarRow({ week, holidays }: { week: Review['calendar'][number]; holidays: Holiday[] }) {
   return (
     <>
       <span className="self-center tabular-nums">{shortDate(week.start)}</span>
-      {week.days.map((d) => (
+      {week.days.map((d) => {
+        const away = d.inWindow ? holidayOn(holidays, d.date) : null;
+        const title = away ? `${d.title} · ${holidayLabel(away)}, planned break` : d.title;
+        return (
         <span
           key={d.date}
-          title={d.title}
-          aria-label={d.colors.length ? d.title : undefined}
+          title={title}
+          role={d.colors.length || away ? 'img' : undefined}
+          aria-label={d.colors.length || away ? title : undefined}
           className={`flex aspect-square min-w-0 flex-col overflow-hidden rounded-chip ${
             d.inWindow ? (d.colors.length ? '' : 'bg-fg/[0.05]') : ''
           }`}
@@ -307,8 +318,14 @@ function CalendarRow({ week }: { week: Review['calendar'][number] }) {
               {d.marks[i]}
             </span>
           ))}
+          {away ? (
+            <span className="holiday-hatch flex min-h-0 flex-1 items-center justify-center text-subtle">
+              <HolidayGlyph kind={away.kind} className="h-[70%] max-h-4 w-[70%]" />
+            </span>
+          ) : null}
         </span>
-      ))}
+        );
+      })}
       <span className="self-center text-right tabular-nums">
         <b className="font-semibold text-fg">{week.lifts}</b>·{week.active}
       </span>

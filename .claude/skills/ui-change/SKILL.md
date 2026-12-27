@@ -65,6 +65,8 @@ A new bespoke button, card or empty state is almost always the wrong move.
 ## The Modal contract
 
 `src/components/ui/Modal.tsx` is bottom sheet on mobile, centered card at `sm`.
+`logger/MovementPicker.tsx` is the exception: it hangs from the top, because its
+job is typing and the keyboard owns the bottom (LESSONS).
 Every clause below is load-bearing:
 
 - **The scrim never animates opacity**, and is a **sibling** of the panel, not

@@ -40,6 +40,7 @@ import type {
   Movement,
   MovementSub,
   MovementTaxonomyOverride,
+  SubroutineRoutine,
   ParsedPlan,
   Plan,
   PlanTemplate,
@@ -281,6 +282,8 @@ export type MovementInput = {
   url?: string | null;
   // Optional so every existing call site compiles unchanged.
   taxonomy?: MovementTaxonomyOverride | null;
+  /** Movements inside a subroutine (0056). Omit it unless it is set or changing. */
+  routine?: SubroutineRoutine | null;
 };
 
 // `copy` keeps a SENDER's tags and default metrics when a friend's custom
@@ -352,6 +355,33 @@ export async function updateMovement(id: string, patch: MovementInput): Promise<
 
 export async function deleteMovement(id: string): Promise<boolean> {
   const { error } = await supabase.from('movements').delete().eq('id', id);
+  return !error;
+}
+
+// ---- favourites (0056): movements and subroutines the athlete starred ----
+
+/** Starred movement ids. Null when they could not be read, so a caller can keep
+ *  what it already shows instead of wiping every star. */
+export async function getFavoriteIds(): Promise<string[] | null> {
+  const { data, error } = await supabase.from('movement_favorites').select('movement_id');
+  if (error) return null;
+  return ((data as { movement_id: string }[]) ?? []).map((r) => r.movement_id);
+}
+
+export async function setFavorite(movementId: string, on: boolean): Promise<boolean> {
+  // getSession, not getUser — same gym-signal reason as createMovement.
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const user = session?.user;
+  if (!user) return false;
+  const table = supabase.from('movement_favorites');
+  const { error } = on
+    ? await table.upsert(
+        { owner_user_id: user.id, movement_id: movementId },
+        { onConflict: 'owner_user_id,movement_id', ignoreDuplicates: true },
+      )
+    : await table.delete().eq('owner_user_id', user.id).eq('movement_id', movementId);
   return !error;
 }
 

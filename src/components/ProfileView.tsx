@@ -37,7 +37,7 @@ import {
 } from '@/components/ui/primitives';
 import { DayList } from '@/components/DayList';
 import { MonthArea } from '@/components/MonthArea';
-import { summarizeDays } from '@/lib/dayLog';
+import { summarizeDays, withHolidays } from '@/lib/dayLog';
 import { ECHO_APP_TITLE, EchoText } from '@/components/EchoText';
 import SetupCard from '@/components/SetupCard';
 import { Item, PageStagger } from '@/components/anim';
@@ -736,6 +736,18 @@ export default function ProfileView({ mode }: { mode: Surface }) {
   // one card (lib/dayLog.ts).
   const monthDays = useMemo(() => summarizeDays(thisMonthLogs), [thisMonthLogs]);
   const recentDays = useMemo(() => summarizeDays(logs), [logs]);
+  // The lists also carry planned breaks; the month chart above them does not.
+  const monthEntries = useMemo(() => {
+    const ymd = (d: Date) => d.toISOString().slice(0, 10);
+    const last = new Date(Date.UTC(calendarMonth.getUTCFullYear(), calendarMonth.getUTCMonth() + 1, 0));
+    return withHolidays(monthDays, holidays, ymd(calendarMonth), ymd(last));
+  }, [monthDays, holidays, calendarMonth]);
+  const recentEntries = useMemo(() => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const oldest = recentDays[recentDays.length - 1]?.date;
+    return oldest ? withHolidays(recentDays, holidays, oldest, today) : [];
+  }, [recentDays, holidays]);
 
   if (loading) {
     return <LoadingScreen />;
@@ -1149,41 +1161,43 @@ export default function ProfileView({ mode }: { mode: Surface }) {
             />
           </div>
           {sessionsTab === 'month' ? (
-            monthDays.length === 0 ? (
+            monthEntries.length === 0 ? (
               <EmptyState>No sessions logged in this month.</EmptyState>
             ) : (
               <>
-                <MonthArea key={calendarMonth.toISOString()} days={monthDays} month={calendarMonth} />
-                <DayList days={showAllMonth ? monthDays : monthDays.slice(0, 5)} onSelect={setQuickLog} />
-                {monthDays.length > 5 ? (
+                {monthDays.length > 0 ? (
+                  <MonthArea key={calendarMonth.toISOString()} days={monthDays} month={calendarMonth} />
+                ) : null}
+                <DayList entries={showAllMonth ? monthEntries : monthEntries.slice(0, 5)} onSelect={setQuickLog} />
+                {monthEntries.length > 5 ? (
                   <button
                     type="button"
                     onClick={() => setShowAllMonth((v) => !v)}
                     aria-expanded={showAllMonth}
                     className="t-control flex min-h-11 w-full items-center justify-center text-muted transition-colors hover:text-fg"
                   >
-                    {showAllMonth ? 'Show less' : `Show more (${monthDays.length - 5})`}
+                    {showAllMonth ? 'Show less' : `Show more (${monthEntries.length - 5})`}
                   </button>
                 ) : null}
               </>
             )
-          ) : recentDays.length === 0 ? (
+          ) : recentEntries.length === 0 ? (
             <EmptyState>No sessions logged yet.</EmptyState>
           ) : (
             <>
-              <DayList days={recentDays.slice(0, showAllRecent ? 12 : 5)} onSelect={setQuickLog} />
+              <DayList entries={recentEntries.slice(0, showAllRecent ? 12 : 5)} onSelect={setQuickLog} />
               {/* A plain text button, deliberately not a card and not a
                   Disclosure: this is one list that grows, not a second
                   container stacked under the first. min-h-11 keeps it a legal
                   tap target even though it reads as a link. */}
-              {recentDays.length > 5 ? (
+              {recentEntries.length > 5 ? (
                 <button
                   type="button"
                   onClick={() => setShowAllRecent((v) => !v)}
                   aria-expanded={showAllRecent}
                   className="t-control flex min-h-11 w-full items-center justify-center text-muted transition-colors hover:text-fg"
                 >
-                  {showAllRecent ? 'Show less' : `Show more (${Math.min(recentDays.length, 12) - 5})`}
+                  {showAllRecent ? 'Show less' : `Show more (${Math.min(recentEntries.length, 12) - 5})`}
                 </button>
               ) : null}
             </>

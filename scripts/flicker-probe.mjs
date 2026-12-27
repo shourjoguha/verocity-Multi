@@ -314,6 +314,15 @@ const SCENARIOS = [
     close: '[role="dialog"] button:has-text("Close")',
   },
   {
+    // The one sheet that hangs from the TOP (sheet-drop): same contract, other
+    // edge. The add menu hands off to it.
+    name: 'Logger · + → Movement (MovementPicker, top sheet)',
+    route: `/app/log?logId=${LOG_ID}`,
+    open: '[aria-label^="Add to"][aria-haspopup="menu"]',
+    then: '[role="menuitem"]:has-text("Movement")',
+    close: '[role="dialog"] button:has-text("Close")',
+  },
+  {
     // Send to a friend lives inside the Share sheet now: Share hands off to it.
     name: 'Session · send to a friend (SendToSheet)',
     route: `/app/session?id=${DONE_ID}`,

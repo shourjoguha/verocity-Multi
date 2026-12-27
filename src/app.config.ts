@@ -181,7 +181,15 @@ export const HR_WHEEL = { minBpm: 30, maxBpm: 230, restAvg: 140, restMax: 175 } 
 // Subroutines: free-text blocks (title + description + optional link) that sit
 // among movements in a section. The description cap is shared by the editing
 // UI (maxLength) and the plan validator.
-export const SUBROUTINE = { maxDescriptionChars: 300 } as const;
+export const SUBROUTINE = {
+  maxDescriptionChars: 300,
+  // Movements a saved subroutine may hold. Mirrored by the
+  // movements_routine_shape check (0056): one movement is not a superset.
+  minMovements: 2,
+  maxMovements: 8,
+  defaultRounds: 3,
+  maxRounds: 10,
+} as const;
 
 // Friends and send-to (the retired friends plan (git show edd9f53:docs/FRIENDS_SHARING_PLAN.md; now SPEC §7C)). The numeric caps
 // below are MIRRORED in the latest SQL definition of their function

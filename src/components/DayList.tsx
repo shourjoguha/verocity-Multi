@@ -1,8 +1,11 @@
 import type { CSSProperties } from 'react';
-import type { WorkoutLog } from '@/lib/types';
+import type { Holiday, WorkoutLog } from '@/lib/types';
+import { HOLIDAY_KINDS } from '@/app.config';
+import { holidayDays, holidayLabel } from '@/lib/holidays';
+import { HolidayGlyph } from '@/components/HolidayScene';
 import { formatDuration } from '@/lib/format';
 import { sessionTagColors } from '@/lib/tags';
-import { sessionSets, sessionsLabel, type DaySummary } from '@/lib/dayLog';
+import { sessionSets, sessionsLabel, type DayEntry } from '@/lib/dayLog';
 import { REVIEW_MARK } from '@/components/friends/friendCopy';
 
 // The Log tab's session list, one card per DAY. Every card shows the day's
@@ -111,16 +114,56 @@ function SessionRow({
   );
 }
 
+const SHORT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const short = (ymd: string) => SHORT.format(new Date(`${ymd}T00:00:00Z`));
+
+// A planned break, as one card in the list of days. Hatched and carrying its
+// kind's symbol, the two marks the calendar gives it, and no colour stripe,
+// sets or time: nothing about it is training.
+function HolidayRow({ holiday: h }: { holiday: Holiday }) {
+  const kind = HOLIDAY_KINDS[h.kind].label;
+  const label = holidayLabel(h);
+  const days = holidayDays(h);
+  return (
+    <a href={`/app/activity?holiday=${h.id}`} className={`${ROW} holiday-hatch transition-colors hover:bg-elevated`}>
+      <span className="flex w-8 shrink-0 justify-center text-subtle">
+        <HolidayGlyph kind={h.kind} className="h-5 w-5" />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-[0.8rem] text-fg">
+        {label}
+        {/* The symbol says which kind; a name and dates leave no room to. */}
+        <span className="sr-only">{label === kind ? ', planned break' : `, ${kind}, planned break`}</span>
+      </span>
+      <span className="shrink-0 text-xs tabular-nums text-muted">
+        {h.starts_on === h.ends_on ? short(h.starts_on) : `${short(h.starts_on)} – ${short(h.ends_on)}`}
+      </span>
+      <span className="w-14 shrink-0 text-right text-xs tabular-nums text-subtle">
+        {days} {days === 1 ? 'day' : 'days'}
+      </span>
+      {SPACER}
+    </a>
+  );
+}
+
 export function DayList({
-  days,
+  entries,
   onSelect,
 }: {
-  days: DaySummary[];
+  entries: DayEntry[];
   onSelect?: (log: WorkoutLog) => void;
 }) {
   return (
     <ul className="lift rounded-card border border-outline bg-surface">
-      {days.map((day) => (
+      {entries.map((entry) => {
+        if (entry.kind === 'holiday') {
+          return (
+            <li key={entry.holiday.id} className="border-b border-border-soft last:border-b-0">
+              <HolidayRow holiday={entry.holiday} />
+            </li>
+          );
+        }
+        const { day } = entry;
+        return (
         <li key={day.date} className="border-b border-border-soft last:border-b-0">
           {day.logs.length === 1 ? (
             <SessionRow log={day.logs[0]} date={day.date} onSelect={onSelect} />
@@ -153,7 +196,8 @@ export function DayList({
             </details>
           )}
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }

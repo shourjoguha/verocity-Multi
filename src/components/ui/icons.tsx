@@ -95,6 +95,19 @@ export function PlusGlyph({ className }: GlyphProps) {
   );
 }
 
+// Star — a favourite. The one glyph that fills: `on` is a state, not an action,
+// and it must read without colour.
+export function StarGlyph({ className, on = false }: GlyphProps & { on?: boolean }) {
+  return (
+    <Glyph className={className}>
+      <path
+        fill={on ? 'currentColor' : 'none'}
+        d="M12 3.6l2.6 5.3 5.8.85-4.2 4.1 1 5.8L12 16.9l-5.2 2.75 1-5.8-4.2-4.1 5.8-.85z"
+      />
+    </Glyph>
+  );
+}
+
 // Eye — "view the plan".
 export function EyeGlyph({ className }: GlyphProps) {
   return (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SectionKey } from '@/app.config';
-import { monotone, sessionSets, sessionsLabel, summarizeDays } from '@/lib/dayLog';
-import type { LogSet, WorkoutLog } from '@/lib/types';
+import { monotone, sessionSets, sessionsLabel, summarizeDays, withHolidays } from '@/lib/dayLog';
+import type { Holiday, LogSet, WorkoutLog } from '@/lib/types';
 
 function set(): LogSet {
   return { planned: null, actual: { reps: 5, completed: true, prefilled: false }, notations: [] };
@@ -63,6 +63,29 @@ describe('summarizeDays', () => {
 describe('sessionsLabel', () => {
   it('falls back to the activity type and capitalises unknown tags', () => {
     expect(sessionsLabel([{ ...log('2026-09-01', []), activity_type: 'padel' } as WorkoutLog])).toBe('Padel');
+  });
+});
+
+describe('withHolidays', () => {
+  const hol = (id: string, starts_on: string, ends_on: string) => ({ id, kind: 'dive', name: null, starts_on, ends_on }) as Holiday;
+  const days = summarizeDays([log('2026-11-04', ['strength']), log('2026-11-07', ['recovery']), log('2026-11-22', ['strength'])]);
+  const keys = (hs: Holiday[], from = '2026-11-01', to = '2026-11-30') =>
+    withHolidays(days, hs, from, to).map((e) => (e.kind === 'day' ? e.date : e.holiday.id));
+
+  it('puts one card per break at its last day, and keeps days trained during it', () => {
+    expect(keys([hol('sea', '2026-11-05', '2026-11-14'), hol('beach', '2026-11-15', '2026-11-18')])).toEqual([
+      '2026-11-22', 'beach', 'sea', '2026-11-07', '2026-11-04',
+    ]);
+  });
+
+  it('clips a break that runs past the window and drops one outside it', () => {
+    expect(keys([hol('over', '2026-11-28', '2026-12-05'), hol('later', '2026-12-10', '2026-12-12')])[0]).toBe('over');
+    expect(keys([hol('later', '2026-12-10', '2026-12-12')])).not.toContain('later');
+    expect(keys([hol('before', '2026-10-28', '2026-11-02')]).at(-1)).toBe('before');
+  });
+
+  it('is just the days when there are no breaks', () => {
+    expect(keys([])).toEqual(days.map((d) => d.date));
   });
 });
 

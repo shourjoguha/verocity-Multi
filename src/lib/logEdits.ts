@@ -1,8 +1,9 @@
 // Pure, immutable transforms on a LogDocument. The Logger island calls these
 // from setDoc(...) so all the structural editing (sets, metric swap, movement
 // add/swap/remove, superset grouping) stays out of the component and testable.
-import { RPE, type MetricKey } from '@/app.config';
-import type { GroupKind, ItemMarkKind, LogDocument, LogGroup, LogItem, SetActual } from '@/lib/types';
+import { RPE, SECTIONS, type MetricKey, type SectionKey } from '@/app.config';
+import type { GroupKind, ItemMarkKind, LogDocument, LogGroup, LogItem, SetActual, SubroutineRoutine } from '@/lib/types';
+import { plannedTarget } from '@/lib/lastPerformance';
 import { isSubroutine } from '@/lib/subroutine';
 import { isVariationKind } from '@/lib/notations';
 
@@ -242,6 +243,60 @@ export function addSubroutine(
   const idx = doc.sections.findIndex((s) => s.key === sectionKey);
   if (idx < 0) return { ...doc, sections: [...doc.sections, { key: sectionKey, groups: [group] }] };
   return mapSection(doc, idx, (s) => ({ ...s, groups: [...s.groups, group] }));
+}
+
+// Insert a saved subroutine that holds movements: ONE group, so it completes,
+// parks and rests as the superset it is. Its title, text and link ride along as
+// the group's first item — a subroutine item has no sets, so nothing counts it.
+// Each set opens on what the routine asks for, like a plan's prescription.
+export function addRoutine(
+  doc: LogDocument,
+  sectionKey: SectionKey,
+  sub: { title: string; description: string; url?: string },
+  routine: SubroutineRoutine,
+): LogDocument {
+  const heading: LogItem = {
+    id: newId(),
+    kind: 'subroutine',
+    movement: sub.title,
+    description: sub.description,
+    ...(sub.url ? { url: sub.url } : {}),
+    primaryMetric: 'reps',
+    sets: [],
+  };
+  const items = routine.items.map((it): LogItem => {
+    const target = plannedTarget(it.planned, it.primaryMetric);
+    const actual = emptyActual();
+    if (target.weight != null) actual.weight = target.weight;
+    if (target.rpe != null) actual.rpe = target.rpe;
+    if (target.value != null) {
+      const field = it.primaryMetric === 'cal' ? 'calories' : it.primaryMetric === 'time' ? 'time' : it.primaryMetric === 'distance' ? 'distance' : 'reps';
+      actual[field] = target.value;
+    }
+    return {
+      id: newId(),
+      movement: it.movement,
+      primaryMetric: it.primaryMetric,
+      sets: Array.from({ length: routine.rounds }, () => ({
+        planned: it.planned,
+        actual: { ...actual, prefilled: it.planned != null },
+        notations: [],
+      })),
+    };
+  });
+  const group: LogGroup = { id: newId(), kind: routine.kind, items: [heading, ...items] };
+  const idx = doc.sections.findIndex((s) => s.key === sectionKey);
+  if (idx < 0) return { ...doc, sections: [...doc.sections, { key: sectionKey, groups: [group] }] };
+  return mapSection(doc, idx, (s) => ({ ...s, groups: [...s.groups, group] }));
+}
+
+// Where the next movement most likely goes: the section after the last one that
+// has anything in it, so finishing a warm-up offers the main work rather than
+// the warm-up again. An empty document keeps the section it was created with.
+export function nextSection(doc: LogDocument): SectionKey {
+  const used = doc.sections.filter((s) => s.groups.length > 0).map((s) => SECTIONS.indexOf(s.key));
+  if (used.length === 0) return doc.sections[0]?.key ?? 'accessory';
+  return SECTIONS[Math.min(Math.max(...used) + 1, SECTIONS.length - 1)];
 }
 
 // Patch a subroutine's title/description/link. Empty url clears it.
