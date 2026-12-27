@@ -34,6 +34,14 @@ two live answers — see that section for why.
 
 ## Rendering & animation
 
+### A sheet will not scroll when the swipe starts on a 3D canvas
+
+three's `OrbitControls` sets `touch-action: none` on its canvas and swallows the
+wheel. In the demo sheet that trapped the scroll. The vendored player
+(`src/vendor/exercise-player/index.ts`, marked VEROCITY) sets `pan-y` after the
+controls are built and turns zoom off: sideways turns the body, up and down
+scrolls the sheet. Observed with raw touch events in Chromium, not on iOS.
+
 ### Switching tabs flashes white for a moment, on some switches and not others
 `[cause measured frame by frame in an iPhone screen recording; fix verified by attribute in Chromium, NOT yet observed to stop on the device]`
 On an installed iOS app in the dark theme, Home → Training and You → Progress
@@ -958,6 +966,13 @@ headless automation. If this bites again, the durable fix is network-first for
 navigations rather than more patching of the update path.
 
 ## Testing & tooling
+
+### `audit:flicker` reports slow-close on a sheet that closes instantly
+
+The 3D movement demo failed `slow-close` while the sheet was gone within 7ms of
+the click event. The probe started its clock before Playwright's `click()`,
+which waits for frames first: ~450ms under software WebGL. It now times from the
+click event itself. Checked by delaying a close 300ms: the probe still fails.
 
 ### audit:mobile passes on a page whose islands never hydrated
 `[measured in a cloud session, Oct 2026]`

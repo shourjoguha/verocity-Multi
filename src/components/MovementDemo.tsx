@@ -1,5 +1,17 @@
 import { Modal } from '@/components/ui/Modal';
+import { MovementDemo3d } from '@/components/MovementDemo3d';
 import { demoGifUrl, demoThumbUrl, getMovementDemo } from '@/lib/movementDemos';
+import { DEMO_SOURCE, demo3dStillUrl, getMovementDemo3d } from '@/lib/movementDemos3d';
+
+/** The still for a movement in the live demo source, or null when it has no demo. */
+function demoStill(name: string): string | null {
+  if (DEMO_SOURCE === '3d') {
+    const demo = getMovementDemo3d(name);
+    return demo && demo3dStillUrl(demo.clip);
+  }
+  const demo = getMovementDemo(name);
+  return demo && demoThumbUrl(demo.asset);
+}
 
 // Two-letter monogram for the placeholder, skipping connective words so
 // "Toes-to-Bar" reads "TB" rather than "TT".
@@ -48,7 +60,7 @@ export function DemoIconButton({
   onOpen: () => void;
   className?: string;
 }) {
-  if (!getMovementDemo(name)) return null;
+  if (!demoStill(name)) return null;
   return (
     <button
       type="button"
@@ -62,8 +74,7 @@ export function DemoIconButton({
 }
 
 // The animation itself, capped so the 180x180 asset never upscales into mush.
-// `note` surfaces the "closest match" caveat for the ~29 movements mapped to a
-// variation.
+// `note` surfaces the "closest match" caveat for movements mapped to a variation.
 function DemoMedia({ asset, note }: { asset: string; note?: string }) {
   return (
     <figure className="mx-auto flex max-w-[220px] flex-col gap-2">
@@ -83,7 +94,7 @@ function DemoMedia({ asset, note }: { asset: string; note?: string }) {
   );
 }
 
-// Monochrome initials tile for movements with no usable GIF, sized like the
+// Monochrome initials tile for movements with no demo, sized like the
 // media so a mixed list doesn't jump.
 function DemoPlaceholder({ name, label }: { name: string; label?: string }) {
   return (
@@ -97,17 +108,22 @@ function DemoPlaceholder({ name, label }: { name: string; label?: string }) {
 }
 
 /**
- * The demo media for a movement: the animation + attribution when one is
- * mapped, otherwise an initials placeholder. Used inline in the Logger and
- * inside the Library sheet.
+ * The demo media for a movement: the animation when one is mapped, otherwise an
+ * initials placeholder. Used inside the Logger and Library sheets.
  */
 export function MovementDemo({ name }: { name: string }) {
+  const none = <DemoPlaceholder name={name} label="No demo yet" />;
+  if (DEMO_SOURCE === '3d') {
+    const demo = getMovementDemo3d(name);
+    if (!demo) return none;
+    return <MovementDemo3d name={name} clip={demo.clip} note={demo.exact ? undefined : 'closest match'} />;
+  }
   const demo = getMovementDemo(name);
-  if (!demo) return <DemoPlaceholder name={name} label="No demo yet" />;
+  if (!demo) return none;
   return <DemoMedia asset={demo.asset} note={demo.exact ? undefined : 'closest match'} />;
 }
 
-/** The Library's demo sheet — GIF only, on the shared Modal primitive. */
+/** The Logger's demo sheet — demo only, on the shared Modal primitive. */
 export function MovementDemoSheet({
   name,
   open,
@@ -130,15 +146,15 @@ export function MovementDemoSheet({
  * target, and the demo plays in the movement sheet it opens.
  */
 export function MovementTile({ name }: { name: string }) {
-  const demo = getMovementDemo(name);
+  const still = demoStill(name);
   return (
     <span
       aria-hidden="true"
       className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-chip bg-bg"
     >
-      {demo ? (
+      {still ? (
         <img
-          src={demoThumbUrl(demo.asset)}
+          src={still}
           alt=""
           loading="lazy"
           decoding="async"

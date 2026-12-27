@@ -72,7 +72,7 @@ const logDoc = {
           items: [
             {
               id: 'i1',
-              movement: 'barbell back squat',
+              movement: 'back squat',
               primaryMetric: 'weight',
               sets: [set('5 @70%', 142.5, 5, 8, true), set('5 @80%', 100, 12, 9, false)],
             },
@@ -292,6 +292,13 @@ const SCENARIOS = [
     close: '[role="dialog"] button:has-text("Close")',
   },
   {
+    // The demo's canvas and still must not resize the sheet as the clip loads.
+    name: 'Logger · movement demo (3D player)',
+    route: `/app/log?logId=${LOG_ID}`,
+    open: '[aria-label$=" demo"]',
+    close: '[role="dialog"] button:has-text("Close")',
+  },
+  {
     name: 'Logger · edit a set (SetEntrySheet)',
     route: `/app/log?logId=${LOG_ID}`,
     open: '[aria-label^="Edit set"]',
@@ -404,8 +411,12 @@ const SCENARIOS = [
 // plus every write to <html>/<body>'s style attribute.
 function recorder() {
   const w = window;
-  w.__probe = { frames: [], lockWrites: 0, stopped: false };
+  w.__probe = { frames: [], lockWrites: 0, stopped: false, clickT: 0 };
   const p = w.__probe;
+  // When the last click actually landed. Playwright's click() waits for frames
+  // before it dispatches, ~450ms under software WebGL (the 3D demo), so a clock
+  // started before the call measures the harness and not the sheet.
+  document.addEventListener('click', () => (p.clickT = performance.now()), true);
 
   const obs = new MutationObserver((records) => {
     for (const r of records) {
@@ -567,7 +578,7 @@ for (const s of SCENARIOS) {
 
   const frames = probe.frames;
   const closeFrames = frames.slice(closeAt);
-  const closeT0 = closeFrames[0]?.t ?? 0;
+  const closeT0 = probe.clickT;
 
   // --- assertions -----------------------------------------------------------
 
