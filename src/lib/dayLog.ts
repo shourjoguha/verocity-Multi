@@ -1,4 +1,4 @@
-import type { WorkoutLog } from '@/lib/types';
+import type { Holiday, WorkoutLog } from '@/lib/types';
 import { ACTIVITY_TAGS, type ActivityTagKey } from '@/app.config';
 import { blockCounts } from '@/lib/sessionShape';
 import { sessionTagColors } from '@/lib/tags';
@@ -85,6 +85,26 @@ export function summarizeDays(logs: WorkoutLog[]): DaySummary[] {
         label: sessionsLabel(dayLogs),
       };
     });
+}
+
+/** One card of the day list: a training day, or a planned break. */
+export type DayEntry = { kind: 'day'; date: string; day: DaySummary } | { kind: 'holiday'; date: string; holiday: Holiday };
+
+/**
+ * Training days with the breaks between them, newest first. A break is ONE card
+ * placed at its last day, not a card per day: ten rows saying "Red Sea" would
+ * push the training out of a five-row list. `from`/`to` clip which breaks show;
+ * a break overlapping either end still does. A day trained during a break keeps
+ * its own card.
+ */
+export function withHolidays(days: DaySummary[], holidays: readonly Holiday[], from: string, to: string): DayEntry[] {
+  const entries: DayEntry[] = days.map((day) => ({ kind: 'day', date: day.date, day }));
+  for (const h of holidays) {
+    if (h.ends_on < from || h.starts_on > to) continue;
+    entries.push({ kind: 'holiday', date: h.ends_on < to ? h.ends_on : to, holiday: h });
+  }
+  // On a shared date the break goes first: it is the later thing to have ended.
+  return entries.sort((a, b) => b.date.localeCompare(a.date) || (a.kind === 'holiday' ? -1 : 1));
 }
 
 /**

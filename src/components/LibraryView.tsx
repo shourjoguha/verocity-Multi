@@ -12,7 +12,8 @@ import { supabasePublic } from '@/lib/supabase';
 import type { Movement, MovementTaxonomyOverride } from '@/lib/types';
 import { METRICS, type MetricKey, PRIMARY_METRICS } from '@/app.config';
 import { DEFAULT_PRIMARY_METRIC } from '@/lib/metrics';
-import { isSubroutine } from '@/lib/subroutine';
+import { cleanRoutine, isSubroutine } from '@/lib/subroutine';
+import { useFavorites } from '@/lib/useFavorites';
 import { Button, EmptyState, FIELD, FilterChip, ListCard, LoadingScreen } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { PencilGlyph, PlusGlyph } from '@/components/ui/icons';
@@ -21,7 +22,8 @@ import { ECHO_APP_TITLE, EchoText } from '@/components/EchoText';
 import { Item, PageStagger } from '@/components/anim';
 import { SubroutineBody } from '@/components/SubroutineBody';
 import { MovementDemo, MovementTile } from '@/components/MovementDemo';
-import { SubroutineEditor } from '@/components/logger/SubroutineEditor';
+import { FavoriteButton } from '@/components/FavoriteButton';
+import { SubroutineEditor, type SubroutineValues } from '@/components/logger/SubroutineEditor';
 import { TaxonomyEditor } from '@/components/TaxonomyEditor';
 
 // Only primary-eligible metrics are offered. A movement already stored as
@@ -164,6 +166,8 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
   const [items, setItems] = useState<Movement[] | null>(null);
   const [q, setQ] = useState('');
   const [category, setCategory] = useState<string | null>(null);
+  const { favorites, toggleFavorite } = useFavorites(!showcase);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft());
@@ -194,6 +198,7 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
 
   const needle = q.trim().toLowerCase();
   const filtered = movements.filter((m) => {
+    if (onlyFavorites && !favorites.has(m.id)) return false;
     if (category && m.category !== category) return false;
     if (needle && !m.name.toLowerCase().includes(needle)) return false;
     return true;
@@ -265,7 +270,7 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
 
   // Persist a library subroutine (create or update). Title → name, description →
   // notes, plus the link; metric/rest are unused placeholders for this kind.
-  async function handleSaveSubroutine(values: { title: string; description: string; url: string }) {
+  async function handleSaveSubroutine(values: SubroutineValues) {
     if (busy || !subEditing || !values.title.trim()) return;
     const input = {
       name: values.title,
@@ -275,6 +280,9 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
       kind: 'subroutine' as const,
       notes: values.description || null,
       url: values.url || null,
+      // Sent only when there is something to say, so a text-only subroutine
+      // saves exactly as it did before the column existed.
+      ...(values.routine || subEditItem?.routine ? { routine: values.routine } : {}),
     };
     setBusy(true);
     if (subEditing.mode === 'add') {
@@ -296,7 +304,7 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
       if (ok) {
         setItems((prev) =>
           (prev ?? [])
-            .map((m) => (m.id === id ? { ...m, name: input.name, notes: input.notes, url: input.url } : m))
+            .map((m) => (m.id === id ? { ...m, name: input.name, notes: input.notes, url: input.url, routine: values.routine } : m))
             .sort(byName),
         );
         setSubEditing(null);
@@ -351,6 +359,7 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
   const open = movements.find((m) => m.id === openId) ?? null;
   const openOwned = !!open && open.owner_user_id != null && !showcase;
   const openSub = !!open && isSubroutine(open);
+  const openRoutine = openSub ? cleanRoutine(open.routine) : null;
 
   return (
     <>
@@ -404,6 +413,9 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
 
         {categories.length > 0 ? (
           <div className="mb-3 flex flex-wrap gap-x-1.5">
+            {showcase ? null : (
+              <FilterChip label="Favorites" on={onlyFavorites} onClick={() => setOnlyFavorites((v) => !v)} />
+            )}
             <FilterChip label="All" on={category === null} onClick={() => setCategory(null)} />
             {categories.map((c) => (
               <FilterChip
@@ -419,7 +431,11 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
 
       {filtered.length === 0 ? (
         <Item>
-          <EmptyState>No movements match.</EmptyState>
+          <EmptyState>
+            {onlyFavorites && favorites.size === 0
+              ? 'No favorites yet. Tap the star beside a movement or subroutine to keep it here.'
+              : 'No movements match.'}
+          </EmptyState>
         </Item>
       ) : (
         <Item>
@@ -445,15 +461,15 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
             }
             const sub = isSubroutine(m);
             const custom = m.owner_user_id != null;
-            // One line, one target, as in the Sessions list: the row opens the
-            // movement sheet. Category and shared/custom moved into the sheet;
+            // The row opens the movement sheet; the star beside it is the one
+            // action that does not need opening for. Category and shared/custom moved into the sheet;
             // "mine" stays because it says which rows the sheet can edit.
             return (
+              <div key={m.id} className="flex items-stretch">
               <button
-                key={m.id}
                 type="button"
                 onClick={() => setOpenId(m.id)}
-                className="flex min-h-11 w-full items-center gap-3 px-3 text-left transition-colors hover:bg-elevated"
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-3 text-left transition-colors hover:bg-elevated"
                 aria-label={`Open ${m.name}`}
               >
                 <MovementTile name={m.name} />
@@ -463,6 +479,10 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
                   {sub ? 'routine' : (METRICS[m.primary_metric]?.label ?? m.primary_metric)}
                 </span>
               </button>
+              {showcase ? null : (
+                <FavoriteButton name={m.name} on={favorites.has(m.id)} onToggle={() => toggleFavorite(m.id)} />
+              )}
+              </div>
             );
           })}
           </ListCard>
@@ -478,7 +498,24 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
           <>
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
               {openSub ? (
-                <SubroutineBody description={open.notes ?? undefined} url={open.url ?? undefined} />
+                <>
+                  <SubroutineBody description={open.notes ?? undefined} url={open.url ?? undefined} />
+                  {openRoutine ? (
+                    <>
+                      <p className="mt-3 t-label text-muted">
+                        {openRoutine.kind} · {openRoutine.rounds} {openRoutine.rounds === 1 ? 'round' : 'rounds'}
+                      </p>
+                      <ul className="mt-1 flex flex-col divide-y divide-border-soft">
+                        {openRoutine.items.map((it, i) => (
+                          <li key={i} className="flex min-h-9 items-center justify-between gap-3 text-sm">
+                            <span className="min-w-0 truncate capitalize text-fg">{it.movement}</span>
+                            <span className="shrink-0 tabular-nums text-muted">{it.planned ?? ''}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                </>
               ) : (
                 <MovementDemo name={open.name} />
               )}
@@ -568,7 +605,7 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
               className="flex min-h-11 w-full items-center justify-between px-3 text-left text-fg transition-colors hover:bg-elevated"
             >
               Subroutine
-              <span className="t-control text-muted">a warm-up or flow, with a link</span>
+              <span className="t-control text-muted">a flow, a link or a saved superset</span>
             </button>
           </ListCard>
         </div>
@@ -580,7 +617,9 @@ export default function LibraryView({ mode = 'app' }: { mode?: 'app' | 'showcase
           title: subEditItem?.name ?? '',
           description: subEditItem?.notes ?? '',
           url: subEditItem?.url ?? '',
+          routine: cleanRoutine(subEditItem?.routine),
         }}
+        picking={{ movements, favorites, onToggleFavorite: toggleFavorite }}
         onSave={handleSaveSubroutine}
         onClose={() => setSubEditing(null)}
       />

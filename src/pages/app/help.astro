@@ -13,7 +13,7 @@ import HelpGroup from '@/components/help/HelpGroup.astro';
 import HelpDiagrams from '@/components/help/HelpDiagrams.astro';
 import { EchoText, ECHO_APP_TITLE } from '@/components/EchoText';
 import { FIELD } from '@/components/ui/primitives';
-import { ENDURANCE_INTENSITY, RPE, SET_TIME } from '@/app.config';
+import { ENDURANCE_INTENSITY, RPE, SET_TIME, SUBROUTINE } from '@/app.config';
 import { BODY_SHADE_EDGES } from '@/lib/bodyMapShade';
 import { TRAINING } from '@/lib/coach/knowledge';
 
@@ -100,9 +100,13 @@ const x = (n: number) => `×${n}`;
               In <b>Add movement</b>, type its name and pick <b>Add “…”</b>. It joins <b>Yours</b> in the Library. Or
               <b>Library → Add to library</b>.
             </HelpQ>
-            <HelpQ q="What's a subroutine?" keys="subroutine routine note block flow link video">
+            <HelpQ q="What's a subroutine?" keys="subroutine routine note block flow link video saved superset circuit">
               A note block among your movements — title, description, link (say, a mobility flow). <b>Add → section →
-              Subroutine.</b> It's shown, never measured.
+              Subroutine.</b> Give it {SUBROUTINE.minMovements}–{SUBROUTINE.maxMovements} movements and it's a saved
+              superset: picking it adds them all. The note is never measured; the movements are.
+            </HelpQ>
+            <HelpQ q="Can I keep favorites?" keys="favorite favourite star filter search movement subroutine">
+              Tap the star beside a movement or subroutine, then <b>Favorites</b> in the search or the Library.
             </HelpQ>
             <HelpQ q="How do supersets work?" keys="superset circuit group pair rest round">
               Group movements in a section. Rest goes after the round unless a movement has its own tag.

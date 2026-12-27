@@ -570,6 +570,22 @@ Reads: `docs/SPEC.md` §7C. Merged in PR #289.
   carries 0014's `source = 'manual'` guard. Left as is by the owner's decision
   (2026-11-16); applying 0034 would publish the showcase's Garmin rows
 
+### Phase 19 — Favorites, subroutines with movements, logger sections  `[in progress]`
+Reads: `supabase/migrations/0056_favorites_and_subroutine_movements.sql`,
+`src/lib/logEdits.ts` (`addRoutine`, `nextSection`), LESSONS "The picker's search
+field hides under the keyboard".
+- [x] Logger offers every section when adding, not only those already in the
+  log, defaults to the one after the last used, and the picker can change it
+- [x] Movement picker hangs from the top of the screen
+- [x] Stars on movements and subroutines, with a Favorites filter in the picker
+  and the Library
+- [x] A subroutine can hold 2–8 movements, inserted as one superset or circuit
+- [x] Holidays on Review's week grid and as one card per break in Home's day list
+- [x] Skill training-plan: read the history, ask, draft, check, upload
+- [x] 0056 applied to the live project (2026-12-27); advisors show nothing new
+  beyond the new, not-yet-used index
+- [ ] Owner iPhone check: the picker's field with the real keyboard
+
 ## Backlog
 
 Open work that has been scoped but not started. Move an item into a phase when

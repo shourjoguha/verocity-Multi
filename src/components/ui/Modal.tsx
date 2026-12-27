@@ -11,11 +11,24 @@ import { useScrollLock } from '@/lib/scrollLock';
 // Also used by `logger/MovementPicker.tsx`, whose search field shortens the
 // list under the keyboard.
 export function useKeyboardInset() {
-  const [inset, setInset] = useState(0);
+  return useViewportInsets().bottom;
+}
+
+// The same measurement from both ends, for a sheet anchored to the TOP
+// (`logger/MovementPicker.tsx`). iOS can pan the visual viewport down when a
+// field takes focus, which leaves `top: 0` above the visible screen; `top` is
+// how far, and it is padding on the overlay root for the reason above.
+export function useViewportInsets() {
+  const [inset, setInset] = useState({ top: 0, bottom: 0 });
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const measure = () => setInset(Math.max(0, window.innerHeight - vv.height - vv.offsetTop));
+    const measure = () => {
+      const top = Math.max(0, vv.offsetTop);
+      const bottom = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      // Same numbers, same object: this fires on every scroll frame.
+      setInset((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+    };
     measure();
     vv.addEventListener('resize', measure);
     vv.addEventListener('scroll', measure);

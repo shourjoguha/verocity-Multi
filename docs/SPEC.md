@@ -265,7 +265,15 @@ Port the original schema, plus auth-backed ownership. Postgres on Supabase.
   notes, owner_user_id → profiles.id`, plus `kind`/`url` for library subroutines
   and `taxonomy jsonb` (nullable) — a per-user muscle-region/modality/plane
   override, matched to logged movements by **normalised name** because logs
-  carry no FK here. See §8.1.
+  carry no FK here. See §8.1. `routine jsonb` (0056, subroutines only) is a saved
+  superset or circuit: `{kind, rounds, items: [{movement, primaryMetric,
+  planned}]}`, 2–8 movements, read through `cleanRoutine` (`src/lib/subroutine.ts`).
+  `addRoutine` inserts it into a log as **one group** whose first item is the
+  subroutine's own title/text/link, so `LogDocument` is unchanged.
+- **`movement_favorites`** (0056) — `(owner_user_id, movement_id)`, one row per
+  star, subroutines included. Owner-only select/insert/delete, no anon policy.
+  A table and not a column because most starred movements are the shared
+  library, which no client may write.
 - **`plans`** — `owner_user_id, name, start_date, end_date, source_markdown,
   parsed jsonb, is_active`. (Multi-week structured program.)
 - **`plan_templates`** (0050) — curated, read-only catalogue of `ParsedPlan`
@@ -291,7 +299,8 @@ Port the original schema, plus auth-backed ownership. Postgres on Supabase.
   all four verbs and **no anon policy**. An exclusion constraint forbids two
   overlapping holidays per owner. A holiday is never training and is never a
   `workout_logs` row: only the week streak, the coach's weekly denominators and
-  the calendar / consistency-grid drawing read it (`src/lib/holidays.ts`).
+  the drawing on the calendar, consistency grid, Review's week grid and Home's
+  day list read it (`src/lib/holidays.ts`).
 - **`movement_subs`** — substitution memory: `(owner, plan, day_key, original,
   replacement, count, last_used_at, dismissed_at)` with the `bump_movement_sub`
   RPC. Drives Logger's "you usually swap X→Y" suggestion.

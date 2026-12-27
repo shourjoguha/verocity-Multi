@@ -114,6 +114,23 @@ export interface Movement {
   // (e.g. the truncated "Wtd"). Nullable and optional so a client reading a
   // database without the column still typechecks.
   taxonomy?: MovementTaxonomyOverride | null;
+  /** Subroutines only (0056): movements inserted together. Null = text and link. */
+  routine?: SubroutineRoutine | null;
+}
+
+/** One movement inside a saved subroutine. Named, not referenced, like every
+ *  other movement in this app; `planned` is a per-set label ("10", "5 @20kg"). */
+export interface SubroutineRoutineItem {
+  movement: string;
+  primaryMetric: MetricKey;
+  planned: string | null;
+}
+
+/** `movements.routine`: a saved superset or circuit. */
+export interface SubroutineRoutine {
+  kind: 'superset' | 'circuit';
+  rounds: number;
+  items: SubroutineRoutineItem[];
 }
 
 // A partial profile: setting only `modality` leaves the rule-derived regions in

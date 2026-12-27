@@ -28,6 +28,8 @@ import SegmentedTabs from '@/components/ui/SegmentedTabs';
 import { ECHO_APP_TITLE, EchoText } from '@/components/EchoText';
 import { Item, PageStagger } from '@/components/anim';
 import { MovementPicker } from '@/components/logger/MovementPicker';
+import { cleanRoutine, isSubroutine } from '@/lib/subroutine';
+import { useFavorites } from '@/lib/useFavorites';
 import { toast } from '@/lib/toast';
 
 const TAG_KEYS = Object.keys(ACTIVITY_TAGS) as ActivityTagKey[];
@@ -218,7 +220,29 @@ function SessionForm({
     setDraft({ ...draft, exercises: next });
   };
 
+  const { favorites, toggleFavorite } = useFavorites();
+
   function addMovement(picked: Movement | { name: string }) {
+    // A saved subroutine that holds movements opens out into them: this form is
+    // a flat list, and the group is re-made with one tap in the Logger.
+    const routine = 'kind' in picked && isSubroutine(picked) ? cleanRoutine(picked.routine) : null;
+    if (routine) {
+      const section: SectionKey = draft.exercises.length === 0 ? 'primary' : 'accessory';
+      setDraft({
+        ...draft,
+        exercises: [
+          ...draft.exercises,
+          ...routine.items.map((it) => ({
+            movement: it.movement,
+            section,
+            primaryMetric: it.primaryMetric,
+            planned: it.planned ? `${routine.rounds}x${it.planned}` : '',
+          })),
+        ],
+      });
+      setPicking(false);
+      return;
+    }
     const name = picked.name;
     const known = movements.find((m) => m.name.toLowerCase() === name.toLowerCase());
     const primaryMetric: MetricKey =
@@ -380,6 +404,8 @@ function SessionForm({
         <MovementPicker
           movements={movements}
           title="Add movement"
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
           onPick={addMovement}
           onClose={() => setPicking(false)}
         />

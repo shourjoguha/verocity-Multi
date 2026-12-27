@@ -5,7 +5,8 @@
 //   - the week streak (lib/streak.ts) treats a mostly-away week as a pause;
 //   - the coach (lib/coach/signals.ts) leaves holiday days out of every weekly
 //     rate and is told whether the break was active or plain rest;
-//   - the calendar and the consistency grid draw it.
+//   - the calendar, the consistency grid, Review's week grid and the day list
+//     draw it.
 // Volume, the body map, sessionLens, PRs and plan adherence never read it.
 // Plan adherence needs nothing: its denominator is paced by logging, so a week
 // away already costs it nothing (see planAdherence.ts).

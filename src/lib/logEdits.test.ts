@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addSet, addSubroutine, copyForward, isGroupComplete, patchSetActual, setSubroutine, toggleItemNotation } from '@/lib/logEdits';
-import { isSubroutine, safeHref } from '@/lib/subroutine';
+import { addItem, addRoutine, addSet, addSubroutine, copyForward, isGroupComplete, nextSection, patchSetActual, setSubroutine, toggleItemNotation } from '@/lib/logEdits';
+import { cleanRoutine, isSubroutine, safeHref } from '@/lib/subroutine';
 import type { LogDocument, LogGroup } from '@/lib/types';
 
 const blank: LogDocument = { sections: [{ key: 'cooldown', groups: [] }] };
@@ -25,6 +25,66 @@ function docWith(setsPer: number, movements = 1): LogDocument {
   };
   return { sections: [{ key: 'primary', groups: [group] }] };
 }
+
+describe('addRoutine', () => {
+  const routine = cleanRoutine({
+    kind: 'superset',
+    rounds: 3,
+    items: [
+      { movement: 'Pull-up', primaryMetric: 'reps', planned: '5 @10kg RPE8' },
+      { movement: 'Ski-Erg Intervals', primaryMetric: 'cal', planned: '12' },
+    ],
+  })!;
+  const doc = addRoutine(blank, 'primary', { title: 'Pull and ski', description: '', url: 'x.com' }, routine);
+  const group = doc.sections.find((s) => s.key === 'primary')!.groups[0];
+
+  it('creates the section and inserts one group: the title, then the movements', () => {
+    expect(group.kind).toBe('superset');
+    expect(group.items.map((it) => it.movement)).toEqual(['Pull and ski', 'Pull-up', 'Ski-Erg Intervals']);
+    expect(isSubroutine(group.items[0])).toBe(true);
+    expect(group.items[0].url).toBe('x.com');
+  });
+
+  it('opens every round on what the routine asks for, in its own metric', () => {
+    expect(group.items[1].sets).toHaveLength(3);
+    expect(group.items[1].sets[2].actual).toMatchObject({ reps: 5, weight: 10, rpe: 8, completed: false });
+    expect(group.items[2].sets[0].actual.calories).toBe(12);
+    expect(group.items[2].sets[0].actual.reps).toBeUndefined();
+  });
+
+  it('is complete when its movements are, title or not', () => {
+    let d = doc;
+    const si = d.sections.findIndex((s) => s.key === 'primary');
+    for (const ii of [1, 2]) for (const ki of [0, 1, 2]) d = patchSetActual(d, si, 0, ii, ki, { completed: true });
+    expect(isGroupComplete(d.sections[si].groups[0])).toBe(true);
+  });
+});
+
+describe('cleanRoutine', () => {
+  const it2 = { movement: 'Dips', primaryMetric: 'reps' as const, planned: null };
+  it('is null for anything that is not a group', () => {
+    expect(cleanRoutine(null)).toBeNull();
+    expect(cleanRoutine({ kind: 'superset', rounds: 3, items: [it2] })).toBeNull();
+    expect(cleanRoutine({ kind: 'superset', rounds: 3, items: [it2, { ...it2, movement: '  ' }] })).toBeNull();
+    expect(cleanRoutine({ items: 'x' } as never)).toBeNull();
+  });
+  it('repairs what the database could hand back', () => {
+    const r = cleanRoutine({ kind: 'nope', rounds: 99, items: [it2, { ...it2, primaryMetric: 'bogus' }] } as never)!;
+    expect(r).toMatchObject({ kind: 'superset', rounds: 10 });
+    expect(r.items[1].primaryMetric).toBe('reps');
+  });
+});
+
+describe('nextSection', () => {
+  it('moves past a finished warm-up instead of offering it again', () => {
+    const doc = addItem({ sections: [] }, 'warmup', 'Row', 'distance');
+    expect(nextSection(doc)).toBe('primary');
+  });
+  it('stops at the last section, and leaves an empty document where it was', () => {
+    expect(nextSection(addItem({ sections: [] }, 'cooldown', 'Pigeon', 'time'))).toBe('cooldown');
+    expect(nextSection({ sections: [{ key: 'accessory', groups: [] }] })).toBe('accessory');
+  });
+});
 
 describe('addSubroutine', () => {
   it('appends a single-item subroutine group with no sets', () => {

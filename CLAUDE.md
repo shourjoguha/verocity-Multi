@@ -33,6 +33,7 @@ intent, LESSONS describes what actually happened.
 | **Split training time by kind of work**                                  | `sessionLens` vs `modalityMinutes` — read the LESSONS entry first |
 | **Change the Body page's measure, shading, or the shared period**        | `src/lib/bodyLoad.ts`, `src/lib/bodyMapShade.ts`, `src/lib/periodPrefs.ts`, then the hard rules below |
 | Write coach output from a Claude Code session                            | `src/lib/coach/governor.ts` (the boundary), `supabase/migrations/0043_coach_briefs_notes.sql` |
+| **Create or edit an athlete's training plan, or review their training** | skill training-plan — `.claude/skills/training-plan/SKILL.md` |
 | **Run or change the weekly coach-tuning routine**                        | `docs/COACH_TUNING.md` (budget + boundary), `scripts/coach-tuning/scorecard.sql` |
 | **Give someone an invite/promo code, or check how many signups are left** | skill invite-user — `.claude/skills/invite-user/SKILL.md` |
 | **Change a feature users ask about, or a number on the Help page**     | `src/pages/app/help.astro` — answers are short and every number is read from `app.config.ts` / the pack, never typed in |
@@ -78,6 +79,9 @@ cannot see a flicker.
   `src/lib/bodyRegions.ts` and their tests. Verified by `npm test` — which
   cannot see whether a mapping is anatomically *right*, only that the rules
   fire in the intended order.
+- **skill training-plan** — `scripts/training-plan/**` and the conversation that
+  produces a plan. Verified by `run.mjs check`, which cannot see whether the plan
+  is the right one, only that the app will measure it as written.
 - **skill docs-upkeep** — the five guidance documents. Verified by
   `npm run audit:docs`.
 

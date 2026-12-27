@@ -36,6 +36,8 @@ import {
 } from '@/lib/logBuilder';
 import {
   addItem,
+  addRoutine,
+  nextSection,
   addSet,
   copyForward,
   addSubroutine,
@@ -60,7 +62,8 @@ import {
   swapItemMovement,
   toggleItemNotation,
 } from '@/lib/logEdits';
-import { isSubroutine } from '@/lib/subroutine';
+import { cleanRoutine, isSubroutine } from '@/lib/subroutine';
+import { useFavorites } from '@/lib/useFavorites';
 import { AddMenu, type AddKind } from '@/components/logger/AddMenu';
 import { inToCm, markKindOf } from '@/lib/jumpMark';
 import { formatSetActual } from '@/lib/format';
@@ -90,9 +93,11 @@ import { DEFAULT_PRIMARY_METRIC } from '@/lib/metrics';
 import type {
   GroupKind,
   LogDocument,
+  LogGroup,
   LogItem,
   LogStatus,
   Movement,
+  SubroutineRoutine,
   MovementSub,
   Plan,
   ScalingLevel,
@@ -239,6 +244,15 @@ function FocusAnchor({
   );
 }
 
+// "Arm finisher · 2 movements". A saved subroutine's title is an item in its
+// group, so counting items said three; and it names the group better than a
+// count does.
+function groupTitle(group: LogGroup): string {
+  const title = group.items.find(isSubroutine)?.movement;
+  const n = group.items.filter((it) => !isSubroutine(it)).length;
+  return `${title ? `${title} · ` : ''}${n} ${n === 1 ? 'movement' : 'movements'}`;
+}
+
 export default function Logger() {
   const [ready, setReady] = useState(false);
   const [logId, setLogId] = useState<string | null>(null);
@@ -252,6 +266,7 @@ export default function Logger() {
   const [movements, setMovements] = useState<Movement[]>([]);
   const [subs, setSubs] = useState<MovementSub[]>([]);
   const [picker, setPicker] = useState<Picker | null>(null);
+  const { favorites, toggleFavorite } = useFavorites();
   const [subEditor, setSubEditor] = useState<SubEditor | null>(null);
   const [optionsFor, setOptionsFor] = useState<{ si: number; gi: number; ii: number } | null>(null);
   // "Vary by set" under the rest tags: collapsed per opening of the sheet, and
@@ -994,6 +1009,28 @@ export default function Logger() {
     }
   }
 
+  // A superset built here is worth keeping, for the reason a typed movement is:
+  // otherwise it exists in this one workout and is built again next week. The
+  // group is already in the document, so a failure costs only the library copy.
+  async function saveRoutine(v: { title: string; description: string; url: string; routine: SubroutineRoutine }) {
+    const created = await createMovement({
+      name: v.title,
+      category: null,
+      primary_metric: 'reps',
+      default_rest_seconds: 0,
+      kind: 'subroutine',
+      notes: v.description || null,
+      url: v.url || null,
+      routine: v.routine,
+    });
+    if (!created) {
+      toast(`Added here, but couldn't save “${v.title}” to your library`, 'error');
+      return;
+    }
+    setMovements((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+    toast(`Saved “${v.title}” to your library`, 'success');
+  }
+
   function handlePick(picked: Movement | { name: string }) {
     const name = 'name' in picked ? picked.name : (picked as Movement).name;
     const known = movements.find((m) => m.name.toLowerCase() === name.toLowerCase());
@@ -1008,7 +1045,13 @@ export default function Logger() {
     if (picker?.mode === 'add') {
       if ('kind' in picked && isSubroutine(picked)) {
         const { sectionKey } = picker;
-        setDoc((d) => addSubroutine(d, sectionKey, picked.name, picked.notes ?? '', picked.url ?? undefined));
+        const routine = cleanRoutine(picked.routine);
+        const text = { title: picked.name, description: picked.notes ?? '', url: picked.url ?? undefined };
+        setDoc((d) =>
+          routine
+            ? addRoutine(d, sectionKey, text, routine)
+            : addSubroutine(d, sectionKey, text.title, text.description, text.url),
+        );
       } else {
         setDoc((d) => addItem(d, picker.sectionKey, name, metric));
       }
@@ -1235,11 +1278,20 @@ export default function Logger() {
     .sort((a, b) => SECTIONS.indexOf(a.key) - SECTIONS.indexOf(b.key));
   // A section is "live" while it has a group not yet parked in Done.
   const liveSections = ordered.filter((sec) => sec.groups.some((g) => !parked.has(g.id)));
-  const emptySections = ordered.filter((sec) => !sec.groups.some((g) => !parked.has(g.id)));
+  // Every other section in the vocabulary, in the document or not. This used to
+  // read the document's own sections, so a blank workout whose one warm-up was
+  // done offered the warm-up and nothing else: the next movement had to go
+  // there and then be moved. addItem creates a section that is not there yet.
+  const emptySections = SECTIONS.filter((k) => !liveSections.some((sec) => sec.key === k));
   // The folded row's dropdown: a stale pick (that section has filled up)
-  // falls back to the first empty one.
+  // falls back to the section the work goes to next.
+  const upcoming = nextSection(doc);
   const foldSection: SectionKey =
-    foldPick && emptySections.some((sec) => sec.key === foldPick) ? foldPick : (emptySections[0]?.key ?? 'accessory');
+    foldPick && emptySections.includes(foldPick)
+      ? foldPick
+      : emptySections.includes(upcoming)
+        ? upcoming
+        : (emptySections[0] ?? 'accessory');
   const addTo = (sectionKey: SectionKey, kind: AddKind) =>
     kind === 'movement' ? setPicker({ mode: 'add', sectionKey }) : setSubEditor({ mode: 'add', sectionKey });
   // Parked (completed) groups collected across all sections, in completion
@@ -1628,7 +1680,8 @@ export default function Logger() {
                 ▸
               </span>
               <span className="truncate">
-                {group.items.length} movements{groupDone ? ' · done' : ''}
+                {groupTitle(group)}
+                {groupDone ? ' · done' : ''}
               </span>
             </button>
             {isCollapsed ? null : (
@@ -1913,7 +1966,7 @@ export default function Logger() {
       <div key={group.id} className="lift relative rounded-card border border-outline border-l-2 bg-surface">
         <span aria-hidden className="pointer-events-none absolute inset-y-3 -left-0.5 w-0.5 bg-accent" />
         <div className="flex items-center justify-between gap-2 border-b border-border-soft px-4 t-control">
-          <span className="flex min-h-11 items-center text-muted">{group.items.length} movements</span>
+          <span className="flex min-h-11 items-center text-muted">{groupTitle(group)}</span>
           <SegmentedTabs
             as="radiogroup"
             ariaLabel="Group kind"
@@ -2374,9 +2427,9 @@ export default function Logger() {
             aria-label="Section to add to"
             className={`${FIELD} min-w-0 flex-1`}
           >
-            {emptySections.map((sec) => (
-              <option key={sec.key} value={sec.key}>
-                {sectionLabel(sec.key)}
+            {emptySections.map((k) => (
+              <option key={k} value={k}>
+                {sectionLabel(k)}
               </option>
             ))}
           </select>
@@ -2437,6 +2490,18 @@ export default function Logger() {
               picker.mode === 'swap'
                 ? swapSuggestions(doc.sections[picker.si]?.groups[picker.gi]?.items[picker.ii]?.movement ?? '')
                 : []
+            }
+            favorites={favorites}
+            onToggleFavorite={toggleFavorite}
+            section={
+              picker.mode === 'add'
+                ? {
+                    value: picker.sectionKey,
+                    options: SECTIONS,
+                    labelFor: sectionLabel,
+                    onChange: (sectionKey) => setPicker({ mode: 'add', sectionKey }),
+                  }
+                : undefined
             }
             onPick={handlePick}
             onDismiss={(id) => {
@@ -2900,10 +2965,17 @@ export default function Logger() {
           description: subEditItem?.description ?? '',
           url: subEditItem?.url ?? '',
         }}
-        onSave={({ title, description, url }) => {
+        picking={subEditor?.mode === 'edit' ? undefined : { movements, favorites, onToggleFavorite: toggleFavorite }}
+        onSave={({ title, description, url, routine }) => {
           if (!subEditor) return;
           if (subEditor.mode === 'add') {
-            setDoc((d) => addSubroutine(d, subEditor.sectionKey, title, description, url));
+            const { sectionKey } = subEditor;
+            if (routine) {
+              setDoc((d) => addRoutine(d, sectionKey, { title, description, url }, routine));
+              void saveRoutine({ title, description, url, routine });
+            } else {
+              setDoc((d) => addSubroutine(d, sectionKey, title, description, url));
+            }
           } else {
             const { si, gi, ii } = subEditor;
             setDoc((d) => setSubroutine(d, si, gi, ii, { title, description, url }));

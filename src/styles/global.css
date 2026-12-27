@@ -639,7 +639,20 @@ p {
     transform: none;
   }
 }
+/* A sheet anchored to the top of the screen (the movement picker): the same
+   entrance, from the edge it is attached to. */
+@keyframes sheet-drop {
+  from {
+    transform: translateY(-24px);
+  }
+  to {
+    transform: none;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
+  .sheet-panel-top {
+    animation: sheet-drop 0.3s var(--ease-editorial) both;
+  }
   .sheet-panel {
     animation: sheet-rise 0.3s var(--ease-editorial) both;
   }
