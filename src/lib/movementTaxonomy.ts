@@ -368,6 +368,21 @@ const RAW_EXACT: Record<string, MovementProfile> = {
     'sagittal',
     { rom: ROM.hipIsolation },
   ),
+  // Hip extension over a pad: torso moving, then legs moving. Erector activity
+  // measures the same in both; the torso version works glutes and hamstrings
+  // harder, so the reverse leans further toward the lower back.
+  'back extension': pm(
+    { gluteMax: 0.34, hamstrings: 0.33, lowerBack: 0.33 },
+    'resistance',
+    'sagittal',
+    { rom: ROM.hipIsolation },
+  ),
+  'reverse hyperextension': pm(
+    { lowerBack: 0.38, gluteMax: 0.37, hamstrings: 0.25 },
+    'resistance',
+    'sagittal',
+    { rom: ROM.hipIsolation },
+  ),
   'split stance romanian deadlift': pm(
     {
       hamstrings: 0.45, gluteMax: 0.22, lowerBack: 0.1, gluteMed: 0.08, adductors: 0.05,
@@ -425,6 +440,10 @@ const RAW_EXACT: Record<string, MovementProfile> = {
     { rom: ROM.pushHorizontal },
   ),
   'bench press': pm({ pecs: 0.6, frontDelts: 0.25, triceps: 0.15 }, 'resistance', 'sagittal', { rom: ROM.pushHorizontal }),
+  // "DB Press" with no angle is the flat press, by the owner's logged loads.
+  // The bare name only: a rule on 'dumbbell press' would also take "Seated DB
+  // Press", which is overhead.
+  'dumbbell press': pm({ pecs: 0.6, frontDelts: 0.25, triceps: 0.15 }, 'resistance', 'sagittal', { rom: ROM.pushHorizontal }),
   // Its own entry, not left to the horizontal-push RULE: that rule exists for
   // bench/machine/fly, which bear none of the athlete, while a push-up carries
   // ~65% of them. Same anatomy, opposite bwLoad -- so the rule cannot serve both.
@@ -1573,6 +1592,7 @@ const BW_LOAD: Record<string, number> = {
   'single under'                      : 0.65,
   'zone'                              : 0.65,
   'inverted row'                      : 0.6,
+  'back extension'                    : 0.6, // head, arms and trunk
   'ab wheel roller'                   : 0.5,
   'ab wheel rollout'                  : 0.5,
   'calf raise'                        : 0.5,
@@ -1587,6 +1607,7 @@ const BW_LOAD: Record<string, number> = {
   'ab routine'                        : 0.3,
   'dead bug'                          : 0.3,
   'hanging knee raise'                : 0.3,
+  'reverse hyperextension'            : 0.3, // both legs
   'rule:core-dynamic'                 : 0.3,
   'rule:sit-up'                       : 0.3,
   'rule:leg-raise'                    : 0.3,
@@ -1606,6 +1627,7 @@ const BW_LOAD: Record<string, number> = {
   'band pull apart'                   : 0.0,
   'banded hip thrust'                 : 0.0,
   'bench press'                       : 0.0,
+  'dumbbell press'                    : 0.0,
   'cable fly'                         : 0.0,
   'cycle'                             : 0.0,
   'dumbbell row'                      : 0.0,

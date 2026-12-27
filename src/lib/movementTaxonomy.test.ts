@@ -132,6 +132,9 @@ const VOCABULARY = [
   'Devil Press',
   'Burpee Box Step-Over',
   'Pull-to-Stand',
+  'Reverse Hyperextension',
+  'Back Extension',
+  'DB Press',
 ];
 
 // Names the lateral and court-sport rules were added for, plus the neighbours
@@ -1293,6 +1296,29 @@ describe('machine locomotion keeps the erg-style estimates', () => {
     expect(machine.forceFactor).toBe(0.4);
     expect(machine.calMetres).toBe(15);
     expect(classifyMovement('Elliptical').profile).toEqual(machine);
+  });
+});
+
+describe('hip extensions over a pad, and the bare dumbbell press', () => {
+  const p = (n: string) => classifyMovement(n).profile;
+  it('train the back, glutes and hamstrings, the reverse leaning to the lower back', () => {
+    for (const n of ['Back Extension', 'Reverse Hyperextension']) {
+      expect(Object.keys(p(n).muscles).sort()).toEqual(['gluteMax', 'hamstrings', 'lowerBack']);
+    }
+    expect(p('Reverse Hyperextension').muscles.lowerBack!).toBeGreaterThan(p('Back Extension').muscles.lowerBack!);
+  });
+  it('lift the part of the athlete that moves: trunk, or legs', () => {
+    expect(p('Back Extension').bwLoad).toBe(0.6);
+    expect(p('Reverse Hyperextension').bwLoad).toBe(0.3);
+  });
+  it('does not touch the other extensions', () => {
+    expect(p('Leg Extension').muscles).toEqual({ quads: 1 });
+    expect(p('Tricep Extension').muscles).toEqual({ triceps: 1 });
+  });
+  it('reads DB Press as the flat press, and leaves an overhead spelling alone', () => {
+    expect(p('DB Press')).toEqual(p('Bench Press'));
+    expect(classifyMovement('Seated DB Press').source).toBe('unknown');
+    expect(classifyMovement('DB Shoulder Press').matchedIds).toEqual(['vertical-push']);
   });
 });
 
