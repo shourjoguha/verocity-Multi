@@ -41,6 +41,7 @@ intent, LESSONS describes what actually happened.
 | **Add a migration, RLS policy, edge function or query helper**           | skill db-change — `.claude/skills/db-change/SKILL.md` |
 | **Map a movement to a muscle, or edit muscle weights**                  | `docs/muscle-map-review.csv`, then skill movement-taxonomy |
 | **Map a movement to a region/modality/plane, or edit the body map**      | skill movement-taxonomy — `.claude/skills/movement-taxonomy/SKILL.md` |
+| **Map a movement to a demo, or switch demos back to the GIFs**          | `src/lib/movementDemos3d.ts` (`DEMO_SOURCE`), then `scripts/demos3d/sync.mjs` |
 | Record a lesson, or reconcile the guidance docs                          | skill docs-upkeep — `.claude/skills/docs-upkeep/SKILL.md` |
 
 **Checks:** `npm run audit:mobile` · `npm run audit:flicker` · `npm run audit:shell`
