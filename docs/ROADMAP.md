@@ -582,8 +582,8 @@ field hides under the keyboard".
 - [x] A subroutine can hold 2–8 movements, inserted as one superset or circuit
 - [x] Holidays on Review's week grid and as one card per break in Home's day list
 - [x] Skill training-plan: read the history, ask, draft, check, upload
-- [ ] 0056 applied to the live project. Until then a star or a subroutine with
-  movements cannot save (the app says so); everything else works
+- [x] 0056 applied to the live project (2026-12-27); advisors show nothing new
+  beyond the new, not-yet-used index
 - [ ] Owner iPhone check: the picker's field with the real keyboard
 
 ## Backlog
