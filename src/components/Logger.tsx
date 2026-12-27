@@ -51,6 +51,7 @@ import {
   removeGroup,
   removeItem,
   removeSet,
+  restoreRemoved,
   setGroupKind,
   setItemMetric,
   setItemNotes,
@@ -61,6 +62,7 @@ import {
   setSubroutine,
   swapItemMovement,
   toggleItemNotation,
+  type Removed,
 } from '@/lib/logEdits';
 import { cleanRoutine, isSubroutine } from '@/lib/subroutine';
 import { useFavorites } from '@/lib/useFavorites';
@@ -210,33 +212,50 @@ type SubEditor =
 
 // Brings the focus card into view when the focus moves to a DIFFERENT movement
 // group — after logging a movement's last set, or tapping an Up-next row. Not
-// on first render (the page opens where it opens), and not when the live set
-// moves between members of one superset: that card is already on screen.
-// scrollIntoView scrolls the nearest scrollable ancestor, which under the app
+// on first render (the page opens where it opens). Between members of one
+// superset it moves only if the newly opened one is not fully on screen: the
+// member above it folds away as it opens, which on iOS (no scroll anchoring)
+// drags it up by that height, often past the top. scrollIntoView scrolls the nearest scrollable ancestor, which under the app
 // shell is `[data-scroll-root]`, never the document (see CLAUDE.md). The
 // scroll margin clears the sticky app header. Reduced motion jumps instead of
 // gliding. No focus() call: moving keyboard focus into a field here would
 // raise the iOS keyboard mid-layout.
 // `last` lives in the Logger, not here: the anchor remounts when the focus
 // crosses into another section, and a ref of its own would forget where the
-// focus had been and skip exactly that scroll.
+// focus had been and skip exactly that scroll. The Logger sets it to NO_FOCUS
+// while there is nothing to focus, so the first card after that is a move.
+const NO_FOCUS = 'none';
 function FocusAnchor({
   groupId,
+  itemId,
   last,
   children,
 }: {
   groupId: string;
-  last: { current: string | null };
+  itemId: string | null;
+  last: { current: { group: string; item: string | null } | null };
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const prev = last.current;
-    last.current = groupId;
-    if (prev === null || prev === groupId) return;
+    last.current = { group: groupId, item: itemId };
+    if (prev === null || (prev.group === groupId && prev.item === itemId)) return;
+    let target: Element | null | undefined = ref.current;
+    if (prev.group === groupId) {
+      target = ref.current?.querySelector('[data-focus-item]');
+      const view = target?.closest('[data-scroll-root]')?.getBoundingClientRect();
+      if (!target || !view) return;
+      const box = target.getBoundingClientRect();
+      // The margins stand in for the app header above and the Finish bar below.
+      const margin = getComputedStyle(target);
+      const above = box.top - parseFloat(margin.scrollMarginTop) < view.top;
+      const below = box.bottom + parseFloat(margin.scrollMarginBottom) > view.bottom;
+      if (!above && !below) return;
+    }
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    ref.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
-  }, [groupId, last]);
+    target?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  }, [groupId, itemId, last]);
   return (
     <div ref={ref} data-focus-anchor className="scroll-mt-20">
       {children}
@@ -328,8 +347,8 @@ export default function Logger() {
   // drops the member pin so the card follows the round order across the group,
   // and finishing the group drops the pin entirely so the card advances.
   const [focus, setFocus] = useState<{ groupId: string; itemId?: string } | null>(null);
-  // The group the focus card last showed, for FocusAnchor's scroll-on-move.
-  const lastFocusGroup = useRef<string | null>(null);
+  // What the focus card last showed, for FocusAnchor's scroll-on-move.
+  const lastFocus = useRef<{ group: string; item: string | null } | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // Finish always asks for type / duration / HR in a sheet; `rowHr` is a
   // resumed row's heart rate, which the sheet starts on.
@@ -693,21 +712,18 @@ export default function Logger() {
 
   // Un-park a group that has gone incomplete (e.g. a set was added or unticked
   // while editing it in Done) — completedAt is cleared, so it returns to its
-  // section.
+  // section, and it takes the focus card with it. Without that it left the pile
+  // under the athlete's finger and turned up as a one-line row somewhere above,
+  // while the card stayed on another movement.
   useEffect(() => {
-    setParked((prev) => {
-      if (prev.size === 0) return prev;
-      const stillDone = new Set(
-        doc.sections.flatMap((s) => s.groups).filter((g) => g.completedAt).map((g) => g.id),
-      );
-      let changed = false;
-      const next = new Set<string>();
-      for (const id of prev) {
-        if (stillDone.has(id)) next.add(id);
-        else changed = true;
-      }
-      return changed ? next : prev;
-    });
+    if (parked.size === 0) return;
+    const inPile = doc.sections.flatMap((s) => s.groups).filter((g) => parked.has(g.id));
+    const still = inPile.filter((g) => g.completedAt);
+    if (still.length === parked.size) return;
+    setParked(new Set(still.map((g) => g.id)));
+    const reopened = inPile.find((g) => !g.completedAt);
+    if (reopened) setFocus({ groupId: reopened.id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc]);
 
   useEffect(() => {
@@ -1335,6 +1351,7 @@ export default function Logger() {
     return items.findIndex((it) => !isSubroutine(it));
   })();
   const focusItemId = focused && focusIi >= 0 ? focused.g.items[focusIi].id : null;
+  if (!focused) lastFocus.current = { group: NO_FOCUS, item: null };
 
   // The session progress strip: one segment per movement in render order,
   // sized by its set count and filled by sets logged.
@@ -1364,6 +1381,31 @@ export default function Logger() {
     subs
       .filter((s) => s.original.toLowerCase() === movement.toLowerCase())
       .map((s) => ({ id: s.id, replacement: s.replacement, count: s.count }));
+
+  // Every delete in the Logger: a set (`ki`), a movement (`ii`) or the whole
+  // group. No confirm step, because each one can be undone from the toast.
+  function removeWithUndo(si: number, gi: number, ii?: number, ki?: number) {
+    const section = doc.sections[si];
+    const group = section.groups[gi];
+    const item = ii != null ? group.items[ii] : undefined;
+    const removed: Removed = { sectionKey: section.key, gi, group, itemId: item?.id, ki };
+    const wasParked = parked.has(group.id);
+    setDoc((d) => (ii == null ? removeGroup(d, si, gi) : ki == null ? removeItem(d, si, gi, ii) : removeSet(d, si, gi, ii, ki)));
+    const what = ki != null ? `Set ${ki + 1}` : (item ?? (group.items.length === 1 ? group.items[0] : null))?.movement;
+    toast(`${what ?? (group.kind === 'circuit' ? 'Circuit' : 'Superset')} deleted`, 'info', {
+      label: 'Undo',
+      onClick: () => {
+        setDoc((d) => restoreRemoved(d, removed));
+        if (!wasParked) setFocus({ groupId: group.id, itemId: item?.id });
+        // Back into the Done pile, folded, if that is where it was — unless a
+        // restored set is still open, which the un-park effect sends home.
+        else {
+          setParked((prev) => new Set([...prev, group.id]));
+          setCollapsed((prev) => new Set([...prev, group.id]));
+        }
+      },
+    });
+  }
 
   function toggleItemComplete(si: number, gi: number, ii: number) {
     setDoc((d) => {
@@ -1726,7 +1768,7 @@ export default function Logger() {
                   ),
                   remove: (
                     <button
-                      onClick={() => setDoc((d) => removeItem(d, si, gi, ii))}
+                      onClick={() => removeWithUndo(si, gi, ii)}
                       className={`${ICON_BTN} text-danger`}
                       aria-label="Remove movement"
                       title="Remove movement"
@@ -1762,7 +1804,7 @@ export default function Logger() {
           // is the information. The accessible name still says "remove".
           remove: (
             <button
-              onClick={() => setDoc((d) => removeGroup(d, si, gi))}
+              onClick={() => removeWithUndo(si, gi)}
               className={`${ICON_BTN} text-danger`}
               aria-label="Remove movement"
               title="Remove movement"
@@ -1982,7 +2024,11 @@ export default function Logger() {
         {group.items.map((item, ii) => {
           if (ii === focusAt) {
             return (
-              <div key={item.id} className={ii > 0 ? 'border-t border-border-soft' : ''}>
+              <div
+                key={item.id}
+                data-focus-item
+                className={`scroll-mb-20 scroll-mt-14 ${ii > 0 ? 'border-t border-border-soft' : ''}`}
+              >
                 {focusItem(ii, true)}
               </div>
             );
@@ -2392,7 +2438,7 @@ export default function Logger() {
                 the section header already says what they are. */}
             <div className="flex flex-col gap-2">
               {focused && focused.si === si ? (
-                <FocusAnchor groupId={focused.g.id} last={lastFocusGroup}>{renderFocusGroup(si, focused.gi, focusIi)}</FocusAnchor>
+                <FocusAnchor groupId={focused.g.id} itemId={focusItemId} last={lastFocus}>{renderFocusGroup(si, focused.gi, focusIi)}</FocusAnchor>
               ) : null}
               {(() => {
                 const rest = groups
@@ -2541,7 +2587,7 @@ export default function Logger() {
         onRemove={() => {
           if (!entryFor) return;
           const { si, gi, ii, ki } = entryFor;
-          setDoc((d) => removeSet(d, si, gi, ii, ki));
+          removeWithUndo(si, gi, ii, ki);
           setEntryFor(null);
         }}
         onClose={() => setEntryFor(null)}
@@ -2598,7 +2644,7 @@ export default function Logger() {
                       <button
                         type="button"
                         onClick={() => {
-                          setDoc((d) => removeItem(d, si, gi, ii));
+                          removeWithUndo(si, gi, ii);
                           close();
                         }}
                         className="hill-btn flex h-11 w-11 shrink-0 items-center justify-center border border-transparent bg-tappable text-danger transition-colors hover:border-danger"
@@ -2636,6 +2682,19 @@ export default function Logger() {
                         ↓ Down
                       </button>
                     </div>
+                    {inGroup ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          removeWithUndo(si, gi);
+                          close();
+                        }}
+                        className="hill-btn inline-flex min-h-11 items-center justify-center gap-2 border border-transparent bg-tappable px-4 text-sm uppercase tracking-wider text-danger transition-colors hover:border-danger"
+                      >
+                        <TrashGlyph className={GLYPH} />
+                        Delete whole {groupWord}
+                      </button>
+                    ) : null}
                     {/* Inside a superset: the order of its movements is the
                         order the sets alternate in, which decides whose rest
                         falls between which sets — so it is editable here, and

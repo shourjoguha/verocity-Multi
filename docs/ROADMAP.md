@@ -585,6 +585,12 @@ field hides under the keyboard".
 - [x] 0056 applied to the live project (2026-12-27); advisors show nothing new
   beyond the new, not-yet-used index
 - [ ] Owner iPhone check: the picker's field with the real keyboard
+- [x] Going back to a set or movement always lands on screen (LESSONS), guarded
+  by `npm run audit:logger`
+- [x] Every delete in the Logger can be undone for 6 seconds; a superset or
+  circuit deletes in one tap from any member's options
+- [ ] Gestures (swipe a set or movement to delete, hold to reorder): proposed,
+  waiting on the owner's choice
 
 ## Backlog
 

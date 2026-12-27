@@ -3,7 +3,13 @@
 // separate React roots don't need a shared provider.
 export type ToastType = 'info' | 'success' | 'error';
 
-export function toast(message: string, type: ToastType = 'info'): void {
+/** One button on the toast, e.g. Undo. The toast stays up longer to be reached. */
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+export function toast(message: string, type: ToastType = 'info', action?: ToastAction): void {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent('verocity:toast', { detail: { message, type } }));
+  window.dispatchEvent(new CustomEvent('verocity:toast', { detail: { message, type, action } }));
 }

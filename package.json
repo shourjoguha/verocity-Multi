@@ -13,6 +13,7 @@
     "audit:mobile": "node scripts/mobile-audit.mjs",
     "audit:flicker": "node scripts/flicker-probe.mjs",
     "audit:shell": "node scripts/shell-audit.mjs",
+    "audit:logger": "node scripts/logger-probe.mjs",
     "audit:docs": "node scripts/docs-audit.mjs",
     "perf:baseline": "node scripts/perf-baseline.mjs"
   },

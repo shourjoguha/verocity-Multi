@@ -321,12 +321,63 @@ export function setSubroutine(
 
 // Remove an item; drop the whole group (and section) once they go empty.
 export function removeItem(doc: LogDocument, si: number, gi: number, ii: number): LogDocument {
-  const pruned = mapGroup(doc, si, gi, (g) => ({ ...g, items: g.items.filter((_, i) => i !== ii) }));
+  const pruned = mapGroup(doc, si, gi, (g) => {
+    const items = g.items.filter((_, i) => i !== ii);
+    // A superset left with one movement is not a superset, as in detachItem.
+    return { ...g, kind: items.length > 1 ? g.kind : 'single', items };
+  });
   return mapSection(pruned, si, (s) => ({ ...s, groups: s.groups.filter((g) => g.items.length > 0) }));
 }
 
 export function removeGroup(doc: LogDocument, si: number, gi: number): LogDocument {
   return mapSection(doc, si, (s) => ({ ...s, groups: s.groups.filter((_, i) => i !== gi) }));
+}
+
+const insertAt = <T,>(xs: T[], i: number, x: T): T[] => [...xs.slice(0, i), x, ...xs.slice(i)];
+
+/** What a delete took out, kept so it can be put back: the group as it was, and
+ *  the item or set within it when only that was deleted. */
+export interface Removed {
+  sectionKey: SectionKey;
+  gi: number;
+  group: LogGroup;
+  itemId?: string;
+  ki?: number;
+}
+
+// Put a deleted set, movement or group back where it was. It re-inserts the one
+// piece rather than restoring an old document, so anything logged between the
+// delete and the Undo is kept. Nothing happens if its place no longer exists (a
+// set whose movement has gone since) or if it is already back.
+export function restoreRemoved(doc: LogDocument, r: Removed): LogDocument {
+  const at = (find: (g: LogGroup) => boolean): [number, number] | null => {
+    for (let si = 0; si < doc.sections.length; si++) {
+      const gi = doc.sections[si].groups.findIndex(find);
+      if (gi >= 0) return [si, gi];
+    }
+    return null;
+  };
+  const item = r.itemId ? r.group.items.find((it) => it.id === r.itemId) : undefined;
+  const holder = r.itemId ? at((g) => g.items.some((it) => it.id === r.itemId)) : null;
+
+  if (r.ki != null) {
+    const set = item?.sets[r.ki];
+    if (!holder || !set) return doc;
+    const ii = doc.sections[holder[0]].groups[holder[1]].items.findIndex((it) => it.id === r.itemId);
+    return mapItem(doc, holder[0], holder[1], ii, (it) => ({ ...it, sets: insertAt(it.sets, r.ki!, set) }));
+  }
+  if (holder) return doc;
+
+  const home = at((g) => g.id === r.group.id);
+  if (home) {
+    if (!item) return doc;
+    const ii = r.group.items.indexOf(item);
+    return mapGroup(doc, home[0], home[1], (g) => ({ ...g, kind: r.group.kind, items: insertAt(g.items, ii, item) }));
+  }
+  const group = item && r.group.items.length > 1 ? restampGroup({ ...r.group, kind: 'single', items: [item] }) : r.group;
+  const si = doc.sections.findIndex((s) => s.key === r.sectionKey);
+  if (si < 0) return { ...doc, sections: [...doc.sections, { key: r.sectionKey, groups: [group] }] };
+  return mapSection(doc, si, (s) => ({ ...s, groups: insertAt(s.groups, r.gi, group) }));
 }
 
 // Merge a group with the one after it into a single superset/circuit group.
