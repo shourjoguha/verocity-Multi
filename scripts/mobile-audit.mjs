@@ -385,6 +385,11 @@ const rec = (id, status, created, extra = {}) => ({
 const recommendations = [
   rec('r1', 'open', 2),
   rec('r2', 'acted', 20, { disposition: 'acted_modified' }),
+  // A load step marked done, so /app/coach renders its follow-through card.
+  rec('r3', 'acted', 0, {
+    disposition: 'acted_as_prescribed', rule_id: 'training.progression.load-step-due',
+    evidence: { observed: { lifts: 'barbell back squat:due|bench press:due' } },
+  }),
 ];
 const brief = (id, created, extra = {}) => ({
   id, owner_user_id: session.user.id, theme: null, rule_ids: [],

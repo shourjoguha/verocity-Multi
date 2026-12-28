@@ -20,12 +20,13 @@
 
 import { RPE_LADDER } from '@/app.config';
 import { parsePlanned } from '@/lib/logBuilder';
-import { normalizeMovementName } from '@/lib/movementTaxonomy';
+import { normalizeMovementName, type OverrideMap } from '@/lib/movementTaxonomy';
+import { isAcceptableSwap } from '@/lib/movementSimilarity';
 import { isVariant } from '@/lib/notations';
 import { workingSections } from '@/lib/stats';
 import { blockForWeek, byLoggedOrder, planWeekByLog, planWeekCount } from '@/lib/progression';
 import type { Measured } from '@/lib/coach/types';
-import type { LogItem, Plan, PlanExercise, WorkoutLog } from '@/lib/types';
+import type { LogItem, Plan, PlanDay, PlanExercise, WorkoutLog } from '@/lib/types';
 
 export interface RepRange {
   sets: number;
@@ -56,7 +57,11 @@ export type LoadStepState =
   | 'missed';
 
 export interface LoadStepEntry {
+  /** The lift as LOGGED — a swap's own name when one stood in. */
   movement: string;
+  /** The prescribed lift, when `movement` stood in for it. */
+  insteadOf: string | null;
+  dayKey: string;
   range: RepRange;
   /** The plan's own wording for the step ("+2.5 kg"), when its note states one. */
   step: string | null;
@@ -115,15 +120,37 @@ function stepOf(ex: PlanExercise): string | null {
   return null;
 }
 
-function findItem(log: WorkoutLog, name: string): LogItem | null {
+/**
+ * The item logged for a prescribed lift: itself, or the swap that filled its
+ * slot. Looking for the planned name alone made a regular swap invisible.
+ * A lift the day prescribes in its own right is never somebody else's swap.
+ */
+function findItem(
+  log: WorkoutLog,
+  ex: PlanExercise,
+  day: PlanDay,
+  overrides?: OverrideMap,
+): LogItem | null {
+  const name = normalizeMovementName(ex.movement);
+  const planned = new Set(day.exercises.map((e) => normalizeMovementName(e.movement)));
+  let swap: LogItem | null = null;
   for (const section of workingSections(log)) {
     for (const group of section.groups) {
       for (const item of group.items) {
-        if (normalizeMovementName(item.movement) === name) return item;
+        const logged = normalizeMovementName(item.movement);
+        if (logged === name) return item;
+        if (
+          !swap &&
+          section.key === ex.section &&
+          !planned.has(logged) &&
+          isAcceptableSwap(ex.movement, item.movement, overrides)
+        ) {
+          swap = item;
+        }
       }
     }
   }
-  return null;
+  return swap;
 }
 
 export function summarize(
@@ -159,6 +186,7 @@ export function measureLoadSteps(
   logs: WorkoutLog[],
   plan: Plan | null | undefined,
   today: Date,
+  overrides?: OverrideMap,
 ): Measured<LoadStepSignals> {
   const empty: Measured<LoadStepSignals> = {
     value: { tracked: 0, entries: [] },
@@ -183,16 +211,21 @@ export function measureLoadSteps(
     for (const ex of day.exercises) {
       const range = rangeOf(ex);
       if (!range) continue;
-      const name = normalizeMovementName(ex.movement);
-      const sessions: RangedSession[] = [];
+      const all: { movement: string; s: RangedSession }[] = [];
       for (const log of dayLogs) {
         const week = weekByLog.get(log.id) ?? 1;
         if (blockForWeek(plan.parsed.blocks, week) === 'deload') continue;
-        const item = findItem(log, name);
+        const item = findItem(log, ex, day, overrides);
         const s = item ? summarize(item, range, log.log_date.slice(0, 10), week) : null;
-        if (s) sessions.push(s);
+        if (item && s) all.push({ movement: item.movement, s });
       }
-      if (sessions.length === 0) continue;
+      if (all.length === 0) continue;
+      // Two lifts' loads are not one progression, so only sessions of the lift
+      // done last are compared.
+      const movement = all[all.length - 1].movement;
+      const key = normalizeMovementName(movement);
+      const swapped = key !== normalizeMovementName(ex.movement);
+      const sessions = all.filter((x) => normalizeMovementName(x.movement) === key).map((x) => x.s);
       tracked++;
       const last = sessions[sessions.length - 1];
       const previous = sessions.length > 1 ? sessions[sessions.length - 2] : null;
@@ -205,7 +238,19 @@ export function measureLoadSteps(
         last.load <= previous.load &&
         last.minReps >= range.high;
       const state: LoadStepState | null = missed ? 'missed' : last.toppedOut ? 'due' : null;
-      if (state) entries.push({ movement: ex.movement, range, step: stepOf(ex), state, last, previous });
+      if (state) {
+        entries.push({
+          movement,
+          insteadOf: swapped ? ex.movement : null,
+          dayKey: day.dayKey,
+          range,
+          // The note's step is sized for the prescribed lift, not its stand-in.
+          step: swapped ? null : stepOf(ex),
+          state,
+          last,
+          previous,
+        });
+      }
     }
   }
 

@@ -1048,7 +1048,12 @@ export function summarizeBodyLoad(
         // region taking a meaningful share. Outside the `resistance` branch on
         // purpose: a loaded carry is endurance by modality and still trains the
         // muscles holding the weight.
-        if (countsHard && weight >= regionCutoff) {
+        // A shin raise is not a calf set. `tibialis` folds into `calves` because
+        // that is the only lower-leg region, and shading the map by it is fine;
+        // counted against a set floor it reports shin work as calf volume and
+        // hides a real shortfall.
+        const shinOnly = region === 'calves' && !((profile.muscles.calves ?? 0) > 0);
+        if (countsHard && weight >= regionCutoff && !shinOnly) {
           for (const s of item.sets) {
             if (isLoadedSet(s, profile)) hardSetsByRegion[region] += 1;
           }

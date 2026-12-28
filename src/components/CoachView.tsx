@@ -3,7 +3,9 @@ import { supabase } from '@/lib/supabase';
 import {
   addCoachAthleteNote,
   deleteCoachAthleteNote,
+  createHoliday,
   getActivePlan,
+  getAllLogs,
   getCoachAthleteNotes,
   getCoachBriefs,
   getCoachObservations,
@@ -25,6 +27,15 @@ import { runCoach } from '@/lib/coach/evaluate';
 import { COACH_WINDOW_DAYS } from '@/lib/coach/signals';
 import { addDays, holidayContext } from '@/lib/holidays';
 import { groupByTheme, type Theme } from '@/lib/coach/themes';
+import { followThrough } from '@/lib/coach/followThrough';
+import { getAnsweredGaps, openGap, setGapAnswered } from '@/lib/coach/gap';
+import { buildNextSession } from '@/lib/coach/nextSession';
+import {
+  FollowThroughCard,
+  GapCard,
+  NextSessionCard,
+  type GapAnswer,
+} from '@/components/coach/CoachReadings';
 import {
   briefAgeDays,
   currentBrief,
@@ -52,8 +63,11 @@ import type {
   CoachObservation,
   CoachRuleNote,
   Holiday,
+  Movement,
+  Plan,
   Recommendation,
   RecDisposition,
+  WorkoutLog,
 } from '@/lib/types';
 import { formatDate } from '@/lib/format';
 import { toast } from '@/lib/toast';
@@ -173,6 +187,18 @@ function ClosedStrip({ rows, onOpen }: { rows: Recommendation[]; onOpen: (r: Rec
       ))}
     </ul>
   );
+}
+
+const dispositionLabel = (d: RecDisposition | null) =>
+  d === 'acknowledged' ? 'got it' : d?.replace(/_/g, ' ');
+
+const FREQUENCY = 'training.frequency.below-target';
+
+/** Per-user taxonomy corrections, keyed by normalised name. */
+function overridesOf(movements: readonly Movement[]): OverrideMap {
+  const out: OverrideMap = {};
+  for (const m of movements) if (m.taxonomy) out[normalizeMovementName(m.name)] = m.taxonomy;
+  return out;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -372,7 +398,7 @@ function RecRow({
           {noted ? <span>Noted</span> : null}
           {snoozed && rec.snooze_until ? <span>till {formatDate(rec.snooze_until.slice(0, 10))}</span> : null}
           {rec.status === 'acted' && rec.disposition ? (
-            <span>{rec.disposition.replace(/_/g, ' ')}</span>
+            <span>{dispositionLabel(rec.disposition)}</span>
           ) : null}
           {rec.status === 'dismissed' ? <span>dismissed</span> : null}
           {series && series.length > 0 ? <TrajectoryTag series={series} /> : null}
@@ -566,6 +592,13 @@ export default function CoachView() {
   // Planned breaks (0049): passed to the engine so their days leave every
   // weekly rate, and named on the page so the athlete can see that they did.
   const [holidays, setHolidays] = useState<Holiday[]>([]);
+  // What the readings above the findings are built from: every log, because a
+  // lift's last session can be months back and in an earlier plan.
+  const [history, setHistory] = useState<WorkoutLog[]>([]);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [overrides, setOverrides] = useState<OverrideMap>({});
+  const [answeredGaps, setAnsweredGaps] = useState<Set<string>>(new Set());
+  const [answering, setAnswering] = useState(false);
   const [noting, setNoting] = useState(false);
   const [activeBrief, setActiveBrief] = useState<CoachBrief | null>(null);
   // Null = no filter. Kept apart from the slider position so the default stays
@@ -585,15 +618,22 @@ export default function CoachView() {
         window.location.href = '/login';
         return;
       }
-      const [rows, briefRows, noteRows, athleteRows, obsRows, holidayRows] = await Promise.all([
+      const [rows, briefRows, noteRows, athleteRows, obsRows, holidayRows, logRows, planRow, movementRows] = await Promise.all([
         getRecommendations(),
         getCoachBriefs(),
         getCoachRuleNotes(),
         getCoachAthleteNotes(),
         getCoachObservations(),
         getHolidays(),
+        getAllLogs().then(withoutUnreviewed),
+        getActivePlan(),
+        getMovements(),
       ]);
       setHolidays(holidayRows);
+      setHistory(logRows);
+      setPlan(planRow);
+      setOverrides(overridesOf(movementRows));
+      setAnsweredGaps(getAnsweredGaps());
       setRecs(rows);
       setBriefs(briefRows);
       setRuleNotes(noteRows);
@@ -620,7 +660,7 @@ export default function CoachView() {
    * dismissed, acted on or snoozed is filtered out before we get here by the
    * cooldown in lib/coach/evaluate.ts.
    */
-  async function analyze() {
+  async function analyze(breaks: Holiday[] = holidays, answered: Set<string> = answeredGaps) {
     if (analyzing) return;
     setAnalyzing(true);
     try {
@@ -640,10 +680,7 @@ export default function CoachView() {
       // Per-user taxonomy corrections, keyed by normalised name — the same map
       // BodyView builds. Without it a movement the athlete has remapped would be
       // classified one way on the body map and another way here.
-      const overrides: OverrideMap = {};
-      for (const m of movements) {
-        if (m.taxonomy) overrides[normalizeMovementName(m.name)] = m.taxonomy;
-      }
+      const overrides = overridesOf(movements);
       const {
         write,
         refreshed,
@@ -660,7 +697,8 @@ export default function CoachView() {
           overrides,
           existing,
           observations,
-          holidays,
+          holidays: breaks,
+          gapUnanswered: openGap(logs, breaks, answered, new Date()) != null,
           // Governed here, once. runCoach does not re-validate: one enforcement
           // point or there are two places to tighten and one gets missed.
           edges: governEdges(ruleNotes),
@@ -764,9 +802,46 @@ export default function CoachView() {
   }
 
   async function dismiss(rec: Recommendation) {
-    await updateRecommendation(rec.id, { status: 'dismissed' });
+    // The note goes with it: this is where a disagreement gets written down.
+    await updateRecommendation(rec.id, { status: 'dismissed', disposition_note: note.trim() || null });
     closeDetail();
     await refresh();
+  }
+
+  /**
+   * Away and ill become a planned break, so every weekly rate leaves the days
+   * out; skipped is remembered on this device and the frequency rule may speak.
+   * An explained gap also closes the frequency finding it was blamed for.
+   */
+  async function answerGap(from: string, to: string, answer: GapAnswer) {
+    if (answering) return;
+    setAnswering(true);
+    try {
+      let breaks = holidays;
+      if (answer !== 'Skipped') {
+        // 'beach' is the plain-rest kind; the name is what every surface shows.
+        const saved = await createHoliday({ kind: 'beach', name: answer, starts_on: from, ends_on: to });
+        if (!saved.ok) {
+          toast('Could not save — try again', 'error');
+          return;
+        }
+        breaks = [...holidays, saved.holiday];
+        setHolidays(breaks);
+        const blamed = recs.find((r) => r.rule_id === FREQUENCY && r.status === 'open');
+        if (blamed) {
+          await updateRecommendation(blamed.id, {
+            status: 'acted',
+            disposition: 'acknowledged',
+            disposition_note: `${answer} ${from} to ${to}`,
+          });
+        }
+      }
+      const answered = setGapAnswered(from);
+      setAnsweredGaps(answered);
+      await analyze(breaks, answered);
+    } finally {
+      setAnswering(false);
+    }
   }
 
   async function snooze(rec: Recommendation, days: number) {
@@ -827,7 +902,13 @@ export default function CoachView() {
   // Open findings are never filtered by age: a live problem does not stop being
   // one because it was first raised a while ago, and the old created-at slider
   // hid exactly the aging findings that most needed seeing.
-  const open = recs.filter((r) => isLiveRec(r, now));
+  const today = new Date(now);
+  const gap = openGap(history, holidays, answeredGaps, today);
+  const next = buildNextSession(plan, history, today, overrides);
+  const follow = followThrough(recs, history, today);
+  // Until the gap is explained the frequency finding is a judgement on days the
+  // coach is still asking about, so the question stands in for it.
+  const open = recs.filter((r) => isLiveRec(r, now) && !(gap && r.rule_id === FREQUENCY));
   const { lead, rest, closed } = partitionOpen(open);
   const hasOpenFindings = lead.length > 0;
 
@@ -896,7 +977,7 @@ export default function CoachView() {
                 as="h1"
                 className={ECHO_APP_TITLE}
               />
-              <button onClick={analyze} disabled={analyzing} className={`shrink-0 ${inkBtn}`}>
+              <button onClick={() => analyze()} disabled={analyzing} className={`shrink-0 ${inkBtn}`}>
                 {analyzing ? 'Checking in…' : 'Check-in'}
               </button>
             </div>
@@ -913,6 +994,18 @@ export default function CoachView() {
           <Item>
             <div className="mb-8">
               <CheckinStrip delta={delta} />
+            </div>
+          </Item>
+        ) : null}
+
+        {next || follow || gap ? (
+          <Item>
+            <div className="mb-8 flex flex-col gap-2">
+              {next ? <NextSessionCard next={next} /> : null}
+              {gap ? (
+                <GapCard gap={gap} busy={answering || analyzing} onAnswer={(a) => answerGap(gap.from, gap.to, a)} />
+              ) : null}
+              {follow ? <FollowThroughCard data={follow} /> : null}
             </div>
           </Item>
         ) : null}
@@ -1076,7 +1169,7 @@ export default function CoachView() {
                 <div className="mt-4 text-sm text-subtle">
                   {active.status === 'dismissed'
                     ? 'Dismissed.'
-                    : `Marked: ${active.disposition?.replace(/_/g, ' ')}`}
+                    : `Marked: ${dispositionLabel(active.disposition)}`}
                   {active.disposition_note ? ` · ${active.disposition_note}` : ''}
                 </div>
               ) : (
@@ -1150,6 +1243,15 @@ export default function CoachView() {
                     Skipped
                   </button>
                 </div>
+                <div className="text-[0.6rem] uppercase tracking-[0.2em] text-muted">Nothing to do</div>
+                <div className="flex gap-2">
+                  <button onClick={() => decide(active, 'acknowledged')} className={`flex-1 ${ghostBtn}`}>
+                    Got it
+                  </button>
+                  <button onClick={() => dismiss(active)} className={`flex-1 ${ghostBtn}`}>
+                    Disagree
+                  </button>
+                </div>
                 <div className="text-[0.6rem] uppercase tracking-[0.2em] text-muted">Ask again in</div>
                 <div className="flex gap-2">
                   {[1, 3, 7].map((d) => (
@@ -1162,9 +1264,6 @@ export default function CoachView() {
                       {d}d
                     </button>
                   ))}
-                  <button onClick={() => dismiss(active)} className={`flex-1 ${ghostBtn}`}>
-                    Dismiss
-                  </button>
                 </div>
               </div>
             )}

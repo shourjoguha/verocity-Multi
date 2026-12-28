@@ -26,6 +26,7 @@ intent, LESSONS describes what actually happened.
 | Change visuals, tokens, or layout                                        | **Hard rules below** (canonical), then `app.config.ts` |
 | **Change the palette, radius, card outline or what "selected" looks like** | `src/styles/global.css` token blocks + `.hill-btn` rules, then `themeTokens.test.ts` |
 | Touch the AI coach                                                       | `supabase/functions/coach/index.ts`, `lib/deepGovernors.ts` |
+| **Change what the coach says about the next session, a past lift, or a gap** | `src/lib/coach/liftMemory.ts` header first (a reading vs a claim), then `nextSession.ts`, `followThrough.ts`, `gap.ts` |
 | **Change when a finding is allowed to speak again**                      | `src/lib/coach/recurrence.ts` — read its header first |
 | **Change how a coach rule measures** (sections, sessions, a threshold)   | add a dated entry to `DEFINITION_CHANGES` in `src/lib/coach/outcome.ts` |
 | **Count sets per muscle, or decide what counts as loaded work**          | `src/lib/bodyLoad.ts` — `meaningfulRegionShare`, `isLoadedSet` |
@@ -347,6 +348,14 @@ UI audit have both run.
   claim-cited and pack-versioned, and a model that can edit it makes every
   citation in the app worthless. `src/lib/coach/governor.ts` enforces this at
   **read** time so tightening it disarms rows already written.
+- **A coach message is a claim or a reading.** A claim says what is enough, too
+  much or better, and needs a verbatim quote in `knowledge.ts`. A reading
+  compares the athlete with their own log or their own plan (`liftMemory.ts` and
+  the cards above the findings); it needs no quote and may give no advice the
+  plan does not already state. Never let one drift into the other.
+- **"Got it" is not "Did it".** `disposition: 'acknowledged'` means seen. It is
+  never read as acted on: not by `followThrough.ts`, not by the scorecard's
+  `stuck` verdict, not by the wording of a cleared finding.
 - **Adherence is measured against the PLAN, and time is measured PER SESSION.**
   Two metrics that used to be computed from the log document alone, and could
   only ever flatter. `planAdherence.ts` reads `plans.parsed`: the denominator is

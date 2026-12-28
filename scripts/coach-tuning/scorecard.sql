@@ -38,7 +38,8 @@ recs as (
 ),
 last_decision as (
   select rule_id, max(created_at)::date as decided_on
-  from recs where status in ('acted', 'dismissed') group by rule_id
+  -- "Got it" is not a decision to act, so it must not make a rule look stuck.
+  from recs where status in ('acted', 'dismissed') and disposition is distinct from 'acknowledged' group by rule_id
 ),
 resolved as (
   select substring(r.rule_id from 'outcome\.resolved\.(.*)') as rule_id, count(*) as n
@@ -68,6 +69,7 @@ decisions as (
          count(*) filter (where disposition = 'acted_as_prescribed') as as_prescribed,
          count(*) filter (where disposition = 'acted_modified')      as modified,
          count(*) filter (where disposition = 'skipped' or status = 'dismissed') as rejected,
+         count(*) filter (where disposition = 'acknowledged')        as acknowledged,
          count(*) filter (where status in ('open', 'snoozed'))       as pending
   from recs group by rule_id
 )
@@ -75,6 +77,7 @@ select p.rule_id,
        p.readings, p.fired, p.drift_mean, p.drift_sd, p.drift_change,
        coalesce(d.recs, 0) as recs, coalesce(d.as_prescribed, 0) as as_prescribed,
        coalesce(d.modified, 0) as modified, coalesce(d.rejected, 0) as rejected,
+       coalesce(d.acknowledged, 0) as acknowledged,
        coalesce(d.pending, 0) as pending, coalesce(rs.n, 0) as resolved,
        p.decided_on, p.fired_after_decision, p.sufficiency,
        case

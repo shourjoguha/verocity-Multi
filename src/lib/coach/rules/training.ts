@@ -780,10 +780,12 @@ export function sorenessSource(
   const shared = areas.filter((a) => a.peak.length > 1).length;
   const tail = areas.filter((a) => a.peak.length === 0 && a.tail).length;
   const labels = areas.map((a) => soreLabel(a.area)).join(', ');
-  // Past Galpin's ceiling the muscle sits the day out; under it, train it.
+  // Past Galpin's ceiling the muscle sits the day out.
   // The 1-5 → 1-10 mapping is the assumption named in the claim's caveat.
   const onTen = 1 + ((soreness - 1) * 9) / 4;
-  const heavy = onTen > READINESS.sorenessCeiling.value;
+  // Under it there is nothing to decide: the advice was always "train it if the
+  // plan calls for it", which changes no session. So mild soreness is a line on the next-session card instead.
+  if (onTen <= READINESS.sorenessCeiling.value) return null;
 
   return {
     ruleId: 'training.recovery.soreness-source',
@@ -791,14 +793,12 @@ export function sorenessSource(
     // report never mints a second row.
     periodKey: report.log_date.slice(0, 10),
     tldr: `Where the ${labels} soreness came from`.slice(0, 60),
-    action: heavy
-      ? 'Rest that area today and train around it — the rest of the session can go ahead.'
-      : 'Train it if the plan calls for it — soreness on its own is not a reason to skip.',
-    body: `Soreness ${soreness}/5 at the start of ${name(report)} on ${report.log_date.slice(0, 10)}. ${lines.join(' ')} Galpin on timing: "${READINESS.domsPeak.quote}" ${heavy ? `At ${soreness}/5 — about ${round(onTen, 1)} on his 1-10 scale — his ceiling applies: "${READINESS.sorenessCeiling.quote}"` : `And on whether it matters: "${READINESS.trainSore.quote}"`}`,
+    action: 'Rest that area today and train around it — the rest of the session can go ahead.',
+    body: `Soreness ${soreness}/5 at the start of ${name(report)} on ${report.log_date.slice(0, 10)}. ${lines.join(' ')} Galpin on timing: "${READINESS.domsPeak.quote}" At ${soreness}/5 — about ${round(onTen, 1)} on his 1-10 scale — his ceiling applies: "${READINESS.sorenessCeiling.quote}"`,
     drift: (soreness - 1) / 4,
     confidence: single + shared === areas.length ? 0.5 : 0.35,
     sufficiency: m.sufficiency,
-    claims: [READINESS.domsPeak, heavy ? READINESS.sorenessCeiling : READINESS.trainSore],
+    claims: [READINESS.domsPeak, READINESS.sorenessCeiling],
     observed: {
       reportDate: report.log_date.slice(0, 10),
       soreness,
