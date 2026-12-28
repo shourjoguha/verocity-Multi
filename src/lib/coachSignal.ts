@@ -12,12 +12,19 @@
 // shows every live finding as unseen once. That keeps this a UI-only change;
 // syncing it across devices would be a db-change.
 
+import { SORENESS } from '@/app.config';
 import type { Recommendation } from '@/lib/types';
 
 export const COACH_SEEN_STORAGE_KEY = 'verocity:coach-seen-at';
 
 /** Open, or snoozed with the snooze already lapsed — what CoachView lists as open. */
 export function isLiveRec(r: Recommendation, now: number): boolean {
+  // Mild soreness stopped being a finding; rows written before that would sit
+  // open forever, because nothing refreshes them any more.
+  if (r.rule_id === 'training.recovery.soreness-source') {
+    const s = (r.evidence as { observed?: { soreness?: unknown } } | null)?.observed?.soreness;
+    if (typeof s === 'number' && s < SORENESS.findingFrom) return false;
+  }
   return r.status === 'open' || (r.status === 'snoozed' && r.snooze_until != null && Date.parse(r.snooze_until) <= now);
 }
 

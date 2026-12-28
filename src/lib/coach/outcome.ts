@@ -93,6 +93,21 @@ export interface DefinitionChange {
 export const DEFINITION_CHANGES: readonly DefinitionChange[] = [
   {
     ruleId: 'training.hypertrophy.region-volume-short',
+    on: '2026-12-28',
+    what: 'shin raises no longer count as calf sets',
+  },
+  {
+    ruleId: 'training.hypertrophy.total-volume-short',
+    on: '2026-12-28',
+    what: 'shin raises no longer count as calf sets',
+  },
+  {
+    ruleId: 'training.progression.load-step-due',
+    on: '2026-12-28',
+    what: 'a lift you swapped in is now followed as well as the one your plan names',
+  },
+  {
+    ruleId: 'training.hypertrophy.region-volume-short',
     on: '2026-09-19',
     what: 'sets per muscle group are now counted whole — a squat is a set for quads and a set for glutes — instead of split across the muscles a movement trains',
   },
@@ -314,6 +329,9 @@ export function closingFinding(input: ClosingInput): Finding {
   const { ruleId, decision, current, driftNow, newSessions, periodKey, verdict } = input;
   const was = decision.drift_score ?? 0;
   const decidedOn = decision.created_at.slice(0, 10);
+  // "Got it" is not acting, so a clear after one is not credited to the athlete.
+  const acknowledged = decision.disposition === 'acknowledged';
+  const decided = acknowledged ? 'You noted this' : 'You acted on this';
   const then = (decision.tldr ?? '').trim();
   const changed = [
     ...definitionChangesSince(ruleId, decision.created_at, input.changes).map((c) => `${c.what} (${c.on})`),
@@ -328,8 +346,8 @@ export function closingFinding(input: ClosingInput): Finding {
 
   const body =
     kind === 'remeasured'
-      ? `You acted on this on ${decidedOn}, ${thenClause}. Since then the coach changed how it measures it: ${changed.join('; ')}. Under the new measure it has read clean for the last ${RESOLUTION_HOLD} check-ins.${nowClause} So the drop is at least partly the measure moving rather than your training, and the coach cannot tell how much of each. The old reading no longer counts as your baseline; the rule stays on watch under the new measure.`
-      : `You acted on this on ${decidedOn}, ${thenClause}. It has been at or under ${Math.round(RESOLUTION_FLOOR * 100)}% for the last ${RESOLUTION_HOLD} check-ins, across ${newSessions} sessions since, and the way it is measured has not changed in that time — so this is your change holding, not a quiet week.${nowClause} The rule goes back on watch from here: if it comes back, it will be measured against this new level rather than the old one.`;
+      ? `${decided} on ${decidedOn}, ${thenClause}. Since then the coach changed how it measures it: ${changed.join('; ')}. Under the new measure it has read clean for the last ${RESOLUTION_HOLD} check-ins.${nowClause} So the drop is at least partly the measure moving rather than your training, and the coach cannot tell how much of each. The old reading no longer counts as your baseline; the rule stays on watch under the new measure.`
+      : `${decided} on ${decidedOn}, ${thenClause}. It has been at or under ${Math.round(RESOLUTION_FLOOR * 100)}% for the last ${RESOLUTION_HOLD} check-ins, across ${newSessions} sessions since, and the way it is measured has not changed in that time — so this is ${acknowledged ? 'a real change' : 'your change holding'}, not a quiet week.${nowClause} The rule goes back on watch from here: if it comes back, it will be measured against this new level rather than the old one.`;
 
   return {
     ruleId: resolvedRuleId(ruleId),

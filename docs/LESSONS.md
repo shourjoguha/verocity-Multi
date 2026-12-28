@@ -2063,6 +2063,20 @@ tilts any comparison whose ends sit either side of the line. Landmine press
 where a rep-max table allows about 13%.
 -> `src/lib/review.ts` (`findStaples`), `review.test.ts`
 
+### The coach forgets a lift when a new plan starts, or never mentions one the athlete swapped in
+
+Two causes with one look. `measureLoadSteps` reads logs of the active plan only,
+so a new plan emptied it on day one; and it looked each lift up by the planned
+name, so a regular swap (standing calf raise for seated) could sit far past the
+top of its range for weeks without a word.
+
+The rule stays inside its plan on purpose: a new block restarts lighter, and
+calling that a missed step would contradict the plan. The cross-plan question
+belongs to `buildLiftMemory`, and swaps are matched with `isAcceptableSwap`,
+comparing sessions of one lift only.
+
+-> `src/lib/coach/liftMemory.ts`, `src/lib/coach/loadStep.ts`, `readings.test.ts`
+
 ### The coach fires the same finding every check-in after the athlete acted on it
 
 **The RPE it read was last session's, not this one's.** `prefilled` is stamped

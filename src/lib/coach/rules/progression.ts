@@ -15,11 +15,12 @@ const fmtLoad = (kg: number) => (kg > 0 ? `${kg} kg` : 'bodyweight');
 
 function line(e: LoadStepEntry): string {
   const { range, last } = e;
-  const step = e.step ?? 'the load step in its note';
+  const step = e.step ?? (e.insteadOf ? 'some added load' : 'the load step in its note');
+  const name = e.insteadOf ? `${e.movement} (in for ${e.insteadOf})` : e.movement;
   const at = `${last.completedSets}×${last.minReps}+ at ${fmtLoad(last.load)}${last.maxRpe != null ? `, RPE ≤${last.maxRpe}` : ''}`;
   return e.state === 'missed'
-    ? `${e.movement}: topped ${range.low}–${range.high} twice running (${at}) without the step — take ${step} and restart at ${range.low}.`
-    : `${e.movement}: topped ${range.low}–${range.high} last time (${at}) — next session take ${step} and restart at ${range.low}.`;
+    ? `${name}: topped ${range.low}–${range.high} twice running (${at}) without the step — take ${step} and restart at ${range.low}.`
+    : `${name}: topped ${range.low}–${range.high} last time (${at}) — next session take ${step} and restart at ${range.low}.`;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runCoach } from '@/lib/coach/evaluate';
+import { SORENESS } from '@/app.config';
 import { READINESS } from '@/lib/coach/knowledge';
 import type { LogItem, VibeCheck, WorkoutLog } from '@/lib/types';
 
@@ -45,7 +46,7 @@ describe('training.recovery.soreness-source', () => {
     const report = log('c', '2026-09-10', 'Upper', [], {
       sleep: 3,
       energy: 3,
-      soreness: 3,
+      soreness: 4,
       sore: ['quads', 'core'],
     });
     const f = run([twoBack, oneBack, report])!;
@@ -55,19 +56,20 @@ describe('training.recovery.soreness-source', () => {
     expect(f.body).toMatch(/Conditioning the day before didn't load it, so this is delayed soreness/);
     // Never claims the soreness adds up: the corpus has no repeated-bout claim.
     expect(f.body).not.toMatch(/cumulative|adds up|stack/i);
-    expect(f.claims.map((c) => c.id)).toEqual([READINESS.domsPeak.id, READINESS.trainSore.id]);
+    expect(f.claims.map((c) => c.id)).toEqual([READINESS.domsPeak.id, READINESS.sorenessCeiling.id]);
     expect(f.periodKey).toBe('2026-09-10');
   });
 
-  it('rests the area past Galpin\'s 6/10 ceiling, and trains it below', () => {
+  it('speaks past Galpin\'s 6/10 ceiling and leaves mild soreness to the session card', () => {
     const at = (soreness: number) =>
-      run([twoBack, oneBack, log('c', '2026-09-10', 'Upper', [], { sleep: 3, energy: 3, soreness, sore: ['quads'] })])!;
+      run([twoBack, oneBack, log('c', '2026-09-10', 'Upper', [], { sleep: 3, energy: 3, soreness, sore: ['quads'] })]);
     // 3/5 maps to 5.5/10, under the ceiling; 4/5 maps to 7.75, over it.
-    expect(at(3).action).toMatch(/^Train it/);
-    expect(at(3).claims.map((c) => c.id)).toContain(READINESS.trainSore.id);
-    expect(at(4).action).toMatch(/^Rest that area/);
-    expect(at(4).claims.map((c) => c.id)).toContain(READINESS.sorenessCeiling.id);
-    expect(at(4).body).toContain(READINESS.sorenessCeiling.quote);
+    expect(at(3)).toBeUndefined();
+    expect(at(4)!.action).toMatch(/^Rest that area/);
+    expect(at(4)!.body).toContain(READINESS.sorenessCeiling.quote);
+    // SORENESS.findingFrom is where that ceiling lands on the 1-5 scale.
+    expect(at(SORENESS.findingFrom)).toBeDefined();
+    expect(at(SORENESS.findingFrom - 1)).toBeUndefined();
   });
 
   it('stays silent with no area named, or on a stale report', () => {

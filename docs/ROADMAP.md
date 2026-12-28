@@ -110,6 +110,12 @@ Operational detail lives in `docs/HANDOVER.md`.
   (0043) let a Claude Code session write narrative the app renders and context
   the engine reads, bounded by `src/lib/coach/governor.ts` at read time. The
   Check-in button stays fully deterministic.
+- [x] **Coach: readings, slice one.** Next-session card, load-step follow-through,
+  the gap question and a Got it answer. Swapped lifts are followed by the
+  load-step rule, shin raises left the calf set count, and mild soreness moved
+  from a finding to a line on the card.
+- [ ] Coach: rest. The rest tag cannot support a finding (no link to reps lost in
+  real data); it needs an optional time on each ticked set.
 - [ ] parse-plan Edge Function — not built. `lib/planTemplate.ts` gives the user
   a copyable authoring prompt instead, and the strict local parser stays the
   only ingest path.

@@ -833,6 +833,16 @@ animated transform. One owner, one place to change.
   reserve, 8 is the last good rep, 9 is almost-failure and avoided by design. So
   8 is the bar for hypertrophy work and 9 is never a target — the higher mark
   applies only to timed conditioning bouts, where all-out is the point.
+- **Readings sit above findings.** `CoachReadings.tsx` shows the next plan day
+  against the athlete's own history of each lift (`nextSession.ts`, over every
+  plan, free session and unfinished session), whether load steps marked done
+  reached the log (`followThrough.ts`), and one question about a closed gap of a
+  week or more (`gap.ts`). They are computed on open, stored nowhere and cite
+  nothing, because they compare the athlete only with themselves. Away or Ill
+  saves a planned break; until the gap is answered the frequency rule is held.
+- **Answers to a finding.** Did it, Modified, Skipped; Got it (`acknowledged`,
+  seen and nothing claimed); Disagree (dismissed, with the note kept); or ask
+  again later.
 - **The UI** is `CoachView.tsx` at `/app/coach`.
 - **parse-plan is still not built.** `lib/planTemplate.ts` gives the user a
   copyable authoring prompt instead, so the strict local parser in `PlanUpload`

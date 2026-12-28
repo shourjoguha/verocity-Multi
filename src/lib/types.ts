@@ -744,7 +744,9 @@ export interface SetActual {
 // ---- recommendations (Coach, SPEC §12) ----
 
 export type RecStatus = 'open' | 'snoozed' | 'acted' | 'dismissed';
-export type RecDisposition = 'acted_as_prescribed' | 'acted_modified' | 'skipped';
+/** 'acknowledged' is "Got it": seen, no claim that anything was done. Free text
+ *  in the database (0001), so it needed no migration. */
+export type RecDisposition = 'acted_as_prescribed' | 'acted_modified' | 'skipped' | 'acknowledged';
 
 export interface Recommendation {
   id: string;
@@ -832,7 +834,7 @@ export interface CoachBrief {
   // ---- migration 0044. Athlete-set; never read by src/lib/coach/**. Deleting
   // a brief is a row DELETE, so there is no 'dismissed'. ----
   status: CoachBriefStatus;
-  disposition: Exclude<RecDisposition, 'skipped'> | null;
+  disposition: Exclude<RecDisposition, 'skipped' | 'acknowledged'> | null;
   disposition_note: string | null;
   snooze_until: string | null;
 }

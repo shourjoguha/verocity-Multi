@@ -135,6 +135,9 @@ export interface CoachInput {
    *  the signals say how many were active. Optional: without them every day of
    *  the window is a day the athlete could have trained, as before. */
   holidays?: readonly HolidayRange[];
+  /** A training gap the athlete has not explained yet (./gap.ts). While true
+   *  the frequency rule neither speaks nor records a clean reading. */
+  gapUnanswered?: boolean;
   today?: Date;
   windowDays?: number;
   /** Measurement changelog. Defaults to DEFINITION_CHANGES in ./outcome.ts;
@@ -162,6 +165,8 @@ export const MIN_SESSIONS_FOR_CLEAN = 3;
  * week the athlete simply stopped naming an area.
  */
 const SORENESS_SOURCE = 'training.recovery.soreness-source';
+
+const FREQUENCY = 'training.frequency.below-target';
 
 /** The same guard for the nutrition family, whose denominator is days with any
  *  intake logged rather than sessions. */
@@ -396,7 +401,7 @@ export function runCoach(input: CoachInput): {
   const findings: Finding[] = [];
   for (const rule of TRAINING_RULES) {
     const f = rule(training, input.stats, weekKey);
-    if (f) findings.push(f);
+    if (f && !(input.gapUnanswered && f.ruleId === FREQUENCY)) findings.push(f);
   }
   const g = goalDrift(goals, training, weekKey);
   if (g) findings.push(g);
@@ -404,7 +409,7 @@ export function runCoach(input: CoachInput): {
   if (cal) findings.push(cal);
   // The plan's own double progression: range, cap and step all come from the
   // prescription, so this is the one training rule that needs the plan itself.
-  const loadSteps = measureLoadSteps(input.logs, input.plan, today);
+  const loadSteps = measureLoadSteps(input.logs, input.plan, today, input.overrides);
   const step = loadStepDue(loadSteps, input.stats, weekKey);
   if (step) findings.push(step);
 
@@ -461,7 +466,7 @@ export function runCoach(input: CoachInput): {
       sufficient(training.regionSetsPerWeek) && training.coverage >= 0.6,
     'training.endurance.zone2-short': () => sufficient(training.sessionMinutesPerWeek),
     'training.endurance.interval-ordering': () => training.mixedSessions >= 3,
-    'training.frequency.below-target': () => sufficient(training.sessionsPerWeek),
+    [FREQUENCY]: () => !input.gapUnanswered && sufficient(training.sessionsPerWeek),
     'training.endurance.intervals-not-all-out': () => sufficient(training.intervals),
     'training.effort.interval-rpe-underreads': () => sufficient(training.intervals),
     'training.recovery.symptoms-and-load': () => sufficient(training.readiness),

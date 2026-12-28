@@ -1410,6 +1410,10 @@ export const SORENESS = {
   contributorShare: 0.5,
   // The coach explains only a report this recent; an older one has moved on.
   reportFreshDays: 7,
+  // Soreness from here up is a coach finding; below it, one line on the next
+  // session card. Not a second threshold: it is the 1-5 score the claim
+  // `recovery.sorenessCeiling` lands on, pinned to it by test.
+  findingFrom: 4,
 } as const;
 
 export const appConfig = {
