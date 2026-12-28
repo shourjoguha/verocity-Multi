@@ -72,6 +72,14 @@ const counter = () => {
   return () => `new-${++n}`;
 };
 
+it('accepts a log from a build that stamps sets, and drops the sender’s tap times', () => {
+  const d = doc('squat');
+  d.sections[0].groups[0].items[0].sets[0].actual.doneAt = '2026-01-01T10:00:00.000Z';
+  const r = validateLogDocument(d);
+  expect(r.ok).toBe(true);
+  if (r.ok) expect('doneAt' in r.value.sections[0].groups[0].items[0].sets[0].actual).toBe(false);
+});
+
 describe('validateLogDocument — rejects, never repairs', () => {
   it('accepts a normal document and drops session and unknown keys', () => {
     const input = { ...doc('Back Squat'), session: { vibe: { sleep: 1, energy: 1, soreness: 5 } }, junk: 1 };

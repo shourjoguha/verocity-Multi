@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { removeGroup, removeItem, removeSet, restoreRemoved, addItem, addRoutine, addSet, addSubroutine, copyForward, isGroupComplete, nextSection, patchSetActual, setSubroutine, toggleItemNotation } from '@/lib/logEdits';
+import { removeGroup, removeItem, removeSet, restoreRemoved, addItem, addRoutine, addSet, addSubroutine, copyForward, isGroupComplete, nextSection, patchSetActual, setSetDone, setSubroutine, toggleItemNotation } from '@/lib/logEdits';
 import { cleanRoutine, isSubroutine, safeHref } from '@/lib/subroutine';
 import type { LogDocument, LogGroup } from '@/lib/types';
 
@@ -25,6 +25,35 @@ function docWith(setsPer: number, movements = 1): LogDocument {
   };
   return { sections: [{ key: 'primary', groups: [group] }] };
 }
+
+describe('setSetDone', () => {
+  const T1 = '2026-01-01T10:00:00.000Z';
+  const T2 = '2026-01-01T10:05:00.000Z';
+  const actual = (d: LogDocument, ki = 0) => d.sections[0].groups[0].items[0].sets[ki].actual;
+
+  it('stamps the tick, keeps the first time, and clears it on un-tick', () => {
+    const once = setSetDone(docWith(2), 0, 0, 0, 0, true, T1);
+    expect(actual(once)).toMatchObject({ completed: true, doneAt: T1 });
+    expect(actual(setSetDone(once, 0, 0, 0, 0, true, T2)).doneAt).toBe(T1);
+    const off = setSetDone(once, 0, 0, 0, 0, false, T2);
+    expect(actual(off)).toEqual({ completed: false, prefilled: false });
+    expect(actual(setSetDone(off, 0, 0, 0, 0, true, T2)).doneAt).toBe(T2);
+  });
+
+  it('records no time when there is no honest one', () => {
+    expect('doneAt' in actual(setSetDone(docWith(1), 0, 0, 0, 0, true, null))).toBe(false);
+  });
+
+  it('still closes the group on the last set', () => {
+    expect(setSetDone(docWith(1), 0, 0, 0, 0, true, T1).sections[0].groups[0].completedAt).toBeDefined();
+  });
+
+  it('never travels to another set', () => {
+    const d = setSetDone(docWith(2), 0, 0, 0, 0, true, T1);
+    expect('doneAt' in actual(copyForward(d, 0, 0, 0, 0).doc, 1)).toBe(false);
+    expect('doneAt' in actual(addSet(setSetDone(d, 0, 0, 0, 1, true, T2), 0, 0, 0), 2)).toBe(false);
+  });
+});
 
 describe('addRoutine', () => {
   const routine = cleanRoutine({

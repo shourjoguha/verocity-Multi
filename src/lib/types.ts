@@ -739,6 +739,17 @@ export interface SetActual {
    * field — readers fall back to the session-level `rpeWasRated` heuristic.
    */
   rpeRated?: boolean;
+  /**
+   * When this set was ticked, ISO 8601. Written only while a session is live and
+   * removed when the set is un-ticked; ABSENT on sets logged before the field,
+   * on sets ticked while editing a past workout, and on copied or shared sets.
+   *
+   * It is the time of the TAP, not of the last rep. Real rest is the gap to the
+   * next set's tap minus that set's own working time, and a gap shorter than
+   * the working time means the sets were ticked in a batch: read that rest as
+   * unknown, never as short.
+   */
+  doneAt?: string;
 }
 
 // ---- recommendations (Coach, SPEC §12) ----

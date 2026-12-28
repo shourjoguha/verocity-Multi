@@ -91,7 +91,7 @@ const METRIC_KEYS = Object.keys(METRICS) as MetricKey[];
 const GROUP_KINDS: readonly GroupKind[] = ['single', 'superset', 'circuit'];
 const MARK_KINDS: readonly ItemMarkKind[] = ['height', 'distance', 'off'];
 const NUMERIC_ACTUALS = ['weight', 'reps', 'distance', 'time', 'calories', 'mark', 'rest'] as const;
-const ACTUAL_KEYS = new Set<string>([...NUMERIC_ACTUALS, 'rpe', 'completed', 'prefilled', 'rpeRated']);
+const ACTUAL_KEYS = new Set<string>([...NUMERIC_ACTUALS, 'rpe', 'completed', 'prefilled', 'rpeRated', 'doneAt']);
 
 /** http: or https: only. A `javascript:` link in a shared log is stored XSS. */
 export function isSafeUrl(raw: string): boolean {
@@ -114,6 +114,9 @@ function vActual(v: unknown, path: string): SetActual {
   const rpe = optNum(a.rpe, `${path}.rpe`, RPE.max);
   if (rpe !== undefined) out.rpe = rpe;
   if (a.rpeRated !== undefined) out.rpeRated = bool(a.rpeRated, `${path}.rpeRated`);
+  // `doneAt` is accepted and dropped: a sender's row carries it, and their tap
+  // times are not the receiver's rest. Leaving it out of ACTUAL_KEYS would
+  // refuse every log shared by a build that stamps.
   return out;
 }
 

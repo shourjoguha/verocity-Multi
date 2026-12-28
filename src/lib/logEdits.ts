@@ -63,6 +63,29 @@ export function patchSetActual(
   }));
 }
 
+// Tick or un-tick a set. `at` is the moment of the tap, or null when there is no
+// honest moment to record (editing a past workout). A tick on a set already done
+// keeps its first time; un-ticking removes it. Every tick goes through here, so
+// `completed` and `doneAt` cannot disagree.
+export function setSetDone(
+  doc: LogDocument,
+  si: number,
+  gi: number,
+  ii: number,
+  ki: number,
+  done: boolean,
+  at: string | null,
+): LogDocument {
+  return mapItem(doc, si, gi, ii, (it) => ({
+    ...it,
+    sets: it.sets.map((set, i) => {
+      if (i !== ki || set.actual.completed === done) return set;
+      const { doneAt: _old, ...actual } = set.actual;
+      return { ...set, actual: { ...actual, completed: done, ...(done && at ? { doneAt: at } : {}) } };
+    }),
+  }));
+}
+
 // Append a set that copies the LAST set's logged values — every metric (load,
 // reps, time, distance, calories, RPE, and any field added later, since the
 // actual is spread rather than listed) plus its notations, so a `/side` or `(p)`
@@ -71,6 +94,7 @@ export function addSet(doc: LogDocument, si: number, gi: number, ii: number): Lo
   return mapItem(doc, si, gi, ii, (it) => {
     if (isSubroutine(it)) return it; // subroutines have no sets
     const prev = it.sets[it.sets.length - 1];
+    const { doneAt: _at, ...copied } = prev?.actual ?? {};
     return {
       ...it,
       sets: [
@@ -78,7 +102,7 @@ export function addSet(doc: LogDocument, si: number, gi: number, ii: number): Lo
         {
           planned: prev?.planned ?? null,
           actual: {
-            ...prev?.actual,
+            ...copied,
             rpe: prev?.actual.rpe ?? RPE.default,
             completed: false,
             prefilled: true,
@@ -116,7 +140,7 @@ export function copyForward(
   if (!it || isSubroutine(it) || !it.sets[ki]) return { doc, outcome: 'last-open' };
   if (ki + 1 < it.sets.length) {
     // Every logged metric, never the completion state of either set.
-    const { completed: _c, prefilled: _p, rpeRated: _r, ...metrics } = it.sets[ki].actual;
+    const { completed: _c, prefilled: _p, rpeRated: _r, doneAt: _at, ...metrics } = it.sets[ki].actual;
     const patch: Partial<SetActual> = { prefilled: true, rpeRated: false };
     for (const [k, v] of Object.entries(metrics)) if (v != null) (patch as Record<string, unknown>)[k] = v;
     return { doc: patchSetActual(doc, si, gi, ii, ki + 1, patch), outcome: 'copied' };
