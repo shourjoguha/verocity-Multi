@@ -115,6 +115,7 @@ import { EASE } from '@/components/anim';
 import { SetRow } from '@/components/logger/SetRow';
 import { SetEntrySheet } from '@/components/logger/SetEntrySheet';
 import { FocusItem } from '@/components/logger/FocusItem';
+import { SwipeRow } from '@/components/logger/SwipeRow';
 import { firstOpenSet, nextOpenSet } from '@/components/logger/focusSet';
 import { MovementPicker } from '@/components/logger/MovementPicker';
 import { SubroutineEditor } from '@/components/logger/SubroutineEditor';
@@ -1843,7 +1844,8 @@ export default function Logger() {
       // Same straight stripe as the superset card (see renderGroup), kept off
       // the rows' own border so it cannot poke past the pile's rounded corner
       // when this group is the pile's first or last.
-      <div key={group.id} className={superset ? 'relative border-l-2 border-l-transparent' : ''}>
+      <SwipeRow key={group.id} name={superset ? `whole ${group.kind}` : group.items[0].movement} onDelete={() => removeWithUndo(si, gi)}>
+      <div className={superset ? 'relative border-l-2 border-l-transparent' : ''}>
         {superset ? (
           <span aria-hidden className="pointer-events-none absolute inset-y-3 -left-0.5 w-0.5 bg-accent" />
         ) : null}
@@ -1911,6 +1913,7 @@ export default function Logger() {
           );
         })}
       </div>
+      </SwipeRow>
     );
   }
 
@@ -1988,6 +1991,8 @@ export default function Logger() {
             activate(group.id);
             toggleItemComplete(si, gi, ii);
           }}
+          onRemoveSet={(ki) => removeWithUndo(si, gi, ii, ki)}
+          onRemove={() => removeWithUndo(si, gi, group.items.length > 1 ? ii : undefined)}
           onOptions={() => setOptionsFor({ si, gi, ii })}
           onDemo={() => setDemoFor(item.movement)}
         />
@@ -2007,6 +2012,9 @@ export default function Logger() {
     return (
       <div key={group.id} className="lift relative rounded-card border border-outline border-l-2 bg-surface">
         <span aria-hidden className="pointer-events-none absolute inset-y-3 -left-0.5 w-0.5 bg-accent" />
+        {/* Swiping this row deletes the whole group; swiping a member's row
+            deletes that member. */}
+        <SwipeRow name={`whole ${group.kind}`} onDelete={() => removeWithUndo(si, gi)}>
         <div className="flex items-center justify-between gap-2 border-b border-border-soft px-4 t-control">
           <span className="flex min-h-11 items-center text-muted">{groupTitle(group)}</span>
           <SegmentedTabs
@@ -2021,6 +2029,7 @@ export default function Logger() {
             }}
           />
         </div>
+        </SwipeRow>
         {group.items.map((item, ii) => {
           if (ii === focusAt) {
             return (
@@ -2034,7 +2043,11 @@ export default function Logger() {
             );
           }
           if (isSubroutine(item)) return renderItem(si, gi, ii, true);
-          return movementRow(group.id, item, `px-4 ${ii > 0 ? 'border-t border-border-soft' : ''}`);
+          return (
+            <SwipeRow key={item.id} name={item.movement} onDelete={() => removeWithUndo(si, gi, ii)}>
+              {movementRow(group.id, item, `px-4 ${ii > 0 ? 'border-t border-border-soft' : ''}`)}
+            </SwipeRow>
+          );
         })}
       </div>
     );
@@ -2089,7 +2102,8 @@ export default function Logger() {
     const group = doc.sections[si].groups[gi];
     const superset = group.items.length > 1;
     return (
-      <div key={group.id} className={superset ? 'relative border-l-2 border-l-transparent' : ''}>
+      <SwipeRow key={group.id} name={superset ? `whole ${group.kind}` : group.items[0].movement} onDelete={() => removeWithUndo(si, gi)}>
+      <div className={superset ? 'relative border-l-2 border-l-transparent' : ''}>
         {superset ? (
           <>
             <span aria-hidden className="pointer-events-none absolute inset-y-3 -left-0.5 w-0.5 bg-accent" />
@@ -2100,6 +2114,7 @@ export default function Logger() {
         ) : null}
         {group.items.map((item) => movementRow(group.id, item, superset ? 'pl-6 pr-3' : 'px-3'))}
       </div>
+      </SwipeRow>
     );
   }
 

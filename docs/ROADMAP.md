@@ -589,8 +589,12 @@ field hides under the keyboard".
   by `npm run audit:logger`
 - [x] Every delete in the Logger can be undone for 6 seconds; a superset or
   circuit deletes in one tap from any member's options
-- [ ] Gestures (swipe a set or movement to delete, hold to reorder): proposed,
-  waiting on the owner's choice
+- [x] Swipe a movement or superset row left to reveal Delete
+  (`logger/SwipeRow.tsx`): native scrolling with two snap points, never deletes
+  by itself. Sets are not swiped, by the owner's choice; a small trash sits
+  beside "Set N ⋯" instead
+- [ ] Owner iPhone check: how the swipe feels
+- [ ] Hold and drag to reorder or superset: proposed, not decided
 
 ## Backlog
 

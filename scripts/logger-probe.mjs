@@ -1,4 +1,5 @@
-// Logger navigation probe: when you go back to a movement, is it on screen?
+// Logger probe: when you go back to a movement, is it on screen? Does a swipe
+// reveal Delete and never do more than that?
 // Nothing else asks. audit:mobile clicks nothing, audit:flicker watches sheets,
 // and the unit tests have no layout. Run against a preview build:
 //   npm run build && npm run preview &   npm run audit:logger
@@ -8,8 +9,9 @@
 // scroll position when something above the viewport changes height; iOS Safari
 // does not, so with it on this probe passes on builds that are broken on a phone.
 //
-// Cannot see: WebKit's own rendering of a sheet, the software keyboard, or
-// whether a smooth scroll looks smooth (it runs with reduced motion).
+// Cannot see: WebKit's own rendering of a sheet, the software keyboard, how a
+// swipe FEELS (the rubber band is iOS's own and does not exist here), or whether
+// a smooth scroll looks smooth (it runs with reduced motion).
 import { chromium } from 'playwright';
 
 const BASE = process.env.BASE || 'http://localhost:4321';
@@ -149,8 +151,90 @@ const deletes = async () => {
   check('undo: the set is back', (await page.locator(card).innerText()).includes('0/4'));
 };
 
-const results = await Promise.allSettled([superset(), list(), done(), allDone(), deletes()]);
+// A finger dragged across `row`, event by event, through the browser's own
+// gesture recogniser. Negative dx is a swipe left. Not CDP's
+// synthesizeScrollGesture: it reports success and leaves these rows unmoved.
+async function drag(page, row, dx, { dy = 0, rest = false } = {}) {
+  const box = await row.boundingBox();
+  const from = { x: box.x + box.width * (dx > 0 ? 0.3 : 0.7), y: box.y + 22 };
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await touch('touchStart', [from]);
+  for (let i = 1; i <= 14; i++) {
+    await touch('touchMove', [{ x: from.x + (dx * i) / 14, y: from.y + (dy * i) / 14 }]);
+    await page.waitForTimeout(12);
+  }
+  // Stop before lifting, so what follows is the settle and not a flick.
+  for (let i = 0; rest && i < 5; i++) {
+    await touch('touchMove', [{ x: from.x + dx, y: from.y + dy }]);
+    await page.waitForTimeout(30);
+  }
+  await touch('touchEnd', []);
+  await page.waitForTimeout(500);
+}
+const swipes = async () => {
+  const page = await open(mixed);
+  const rowOf = (text) => page.locator('[data-swipe-row]', { hasText: text }).last();
+  const at = (row) => row.evaluate((el) => Math.round(el.scrollLeft));
+  const leg = rowOf('leg curl');
+  const calf = rowOf('calf raise');
+  await leg.evaluate((n) => { n.closest('[data-scroll-root]').scrollTop += n.getBoundingClientRect().top - 300; });
+
+  await page.evaluate(() => {
+    window.__writes = 0;
+    new MutationObserver((m) => { window.__writes += m.length; }).observe(document.querySelector('main'), { subtree: true, childList: true, attributes: true, characterData: true });
+  });
+  await drag(page, leg, -30, { rest: true });
+  check('swipe: a small one settles back', (await at(leg)) === 0, `at ${await at(leg)}`);
+  await drag(page, leg, -240);
+  check('swipe: a hard one stops at Delete and deletes nothing', (await at(leg)) === 80 && (await leg.count()) === 1, `at ${await at(leg)}`);
+  await drag(page, leg, 120);
+  check('swipe: back again closes it', (await at(leg)) === 0, `at ${await at(leg)}`);
+  // The clock ticks once a second; a row re-rendering per frame would be dozens.
+  const writes = await page.evaluate(() => window.__writes);
+  check('swipe: the page is not re-rendered while dragging', writes < 15, `${writes} DOM writes`);
+
+  await drag(page, leg, -120);
+  // By position: a locator tap scrolls the half-hidden button into view first,
+  // which closes the row before the tap this is about.
+  const box = await leg.boundingBox();
+  await page.touchscreen.tap(box.x + 120, box.y + 22);
+  await page.waitForTimeout(200);
+  check('swipe: tapping an open row closes it, and does not open the movement', (await at(leg)) === 0 && (await page.locator(card).innerText()).toLowerCase().includes('press'));
+  await drag(page, leg, -120);
+  await drag(page, calf, -120);
+  check('swipe: opening one row closes the other', (await at(leg)) === 0 && (await at(calf)) === 80);
+  await page.locator('header').first().tap({ position: { x: 180, y: 10 } });
+  await page.waitForTimeout(200);
+  check('swipe: touching elsewhere closes it', (await at(calf)) === 0);
+
+  const top = () => page.evaluate(() => document.querySelector('[data-scroll-root]').scrollTop);
+  const before = await top();
+  await drag(page, leg, 0, { dy: -120 });
+  check('swipe: a page scroll that starts on a row still scrolls the page', Math.abs((await top()) - before) > 80 && (await at(leg)) === 0);
+
+  await drag(page, leg, -120);
+  await leg.locator('[aria-label="Delete leg curl"]').tap();
+  await page.waitForTimeout(200);
+  check('swipe: Delete deletes', (await page.locator('[data-swipe-row]', { hasText: 'leg curl' }).count()) === 0);
+  await page.tap('button:has-text("Undo")');
+  await page.waitForTimeout(200);
+  check('swipe: Undo brings it back', (await page.locator('main').innerText()).toLowerCase().includes('leg curl'));
+};
+const setTrash = async () => {
+  const page = await open(mixed);
+  await tap(page, `${card} [aria-label="Delete set 1"]`);
+  check('set trash: deletes the set on the card', (await page.locator(card).innerText()).includes('0/3'));
+  const group = page.locator(`${card} [data-swipe-row]`).first();
+  await group.evaluate((n) => { n.closest('[data-scroll-root]').scrollTop += n.getBoundingClientRect().top - 200; });
+  await drag(page, group, -120);
+  await page.tap('[aria-label="Delete whole superset"]');
+  await page.waitForTimeout(200);
+  await expectShown('swipe: the superset header deletes the whole superset', page, 'leg curl');
+};
+
+const results = await Promise.allSettled([superset(), list(), done(), allDone(), deletes(), swipes(), setTrash()]);
 for (const r of results) if (r.status === 'rejected') check('scenario ran to the end', false, r.reason.message.split('\n')[0]);
 await browser.close();
-console.log(failed ? `\n${failed} check(s) failed.` : '\nEvery movement you go back to is on screen.');
+console.log(failed ? `\n${failed} check(s) failed.` : '\nEvery movement you go back to is on screen, and swiping only reveals Delete.');
 process.exit(failed ? 1 : 0);

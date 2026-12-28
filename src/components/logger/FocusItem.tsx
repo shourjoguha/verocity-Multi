@@ -6,8 +6,9 @@ import { haptic } from '@/lib/haptics';
 import { Button } from '@/components/ui/primitives';
 import SegmentedTabs from '@/components/ui/SegmentedTabs';
 import { DemoIconButton } from '@/components/MovementDemo';
-import { CopyGlyph, MoreGlyph, PlusGlyph } from '@/components/ui/icons';
+import { CopyGlyph, MoreGlyph, PlusGlyph, TrashGlyph } from '@/components/ui/icons';
 import { SetFields } from '@/components/logger/SetFields';
+import { SwipeRow } from '@/components/logger/SwipeRow';
 import { copyPreviousPatch, previousLoggedSet, rpeScale, rpeTapPatch, selectedRpe } from '@/components/logger/focusSet';
 
 // The movement you are working on, as the Logger's focus card shows it: only
@@ -47,6 +48,8 @@ export function FocusItem({
   onAddSet,
   onCycleMetric,
   onToggleAll,
+  onRemoveSet,
+  onRemove,
   onOptions,
   onDemo,
   added = false,
@@ -64,6 +67,9 @@ export function FocusItem({
   onAddSet: () => void;
   onCycleMetric: () => void;
   onToggleAll: () => void;
+  onRemoveSet: (ki: number) => void;
+  /** Delete this movement: the swipe on its name row. */
+  onRemove: () => void;
   onOptions: () => void;
   onDemo: () => void;
   /** Came in from a friend's log via Combine (§5.5) — marked so it is told apart. */
@@ -81,7 +87,8 @@ export function FocusItem({
       {/* Identity band — the same shape as the full card's: the ✓ cell is
           "complete the whole movement", the name carries the demo icon, ⋯
           opens movement options (notes, rest, swap, move, superset, delete).
-          Delete lives only behind ⋯, never beside Log. */}
+          Swiping the row left shows Delete, which is also behind ⋯. */}
+      <SwipeRow name={item.movement} onDelete={onRemove}>
       <div className="flex items-stretch">
         <button
           type="button"
@@ -114,6 +121,7 @@ export function FocusItem({
           <MoreGlyph className={GLYPH} />
         </button>
       </div>
+      </SwipeRow>
 
       {/* The live line. "Set N of M" is the in-progress accent as text: it
           measures 4.84:1 on --color-surface in light and 12.9:1 in dark, so it
@@ -241,9 +249,10 @@ export function FocusItem({
         </div>
       ) : null}
 
-      {/* Movement controls, one line, none destructive: add set, the metric
-          (written out; tapping cycles it), and the live set's own sheet for
-          Copy to next / Delete set / typed entry. */}
+      {/* Movement controls, one line: add set, the metric (written out; tapping
+          cycles it), the live set's own sheet for Copy to next / typed entry,
+          and a small trash for the live set (the owner's request; it has Undo).
+          The glyph is small, the target is not. */}
       <div className="flex items-center border-t border-border-soft px-2 text-muted">
         <button
           type="button"
@@ -269,14 +278,28 @@ export function FocusItem({
         </button>
         <span className="flex-1" />
         {live ? (
-          <button
-            type="button"
-            onClick={() => onOpenSet(liveKi!)}
-            className="flex min-h-11 shrink-0 items-center px-2 t-control text-muted hover:text-fg"
-            aria-label={`Set ${liveKi! + 1} options`}
-          >
-            Set {liveKi! + 1} ⋯
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => onOpenSet(liveKi!)}
+              className="flex min-h-11 shrink-0 items-center px-2 t-control text-muted hover:text-fg"
+              aria-label={`Set ${liveKi! + 1} options`}
+            >
+              Set {liveKi! + 1} ⋯
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                haptic(15);
+                onRemoveSet(liveKi!);
+              }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center text-danger"
+              aria-label={`Delete set ${liveKi! + 1}`}
+              title={`Delete set ${liveKi! + 1}`}
+            >
+              <TrashGlyph className="h-3.5 w-3.5" />
+            </button>
+          </>
         ) : null}
       </div>
     </div>
