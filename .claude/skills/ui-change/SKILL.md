@@ -175,6 +175,7 @@ npm run build && npm run preview &
 npm run audit:mobile
 npm run audit:flicker      # anything overlay-shaped
 npm run audit:shell        # anything touching App.astro, Base.astro or scrolling
+npm run audit:logger       # anything in the Logger: focus card, Done, delete/undo
 ```
 
 **Restart preview after every rebuild.** `astro preview` serves a startup

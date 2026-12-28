@@ -77,6 +77,8 @@ describe('theme tokens (parsed from global.css)', () => {
       }
       it('accent-fg on accent >= 4.5:1', () => {
         expect(ratio(theme, 'accent-fg', 'accent')).toBeGreaterThanOrEqual(4.5);
+        // The swipe row's Delete: the page tone on red.
+        expect(ratio(theme, 'bg', 'danger')).toBeGreaterThanOrEqual(4.5);
       });
       it('tappable reads against surface (>= 1.15:1)', () => {
         expect(ratio(theme, 'tappable', 'surface')).toBeGreaterThanOrEqual(1.15);

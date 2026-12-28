@@ -46,7 +46,7 @@ intent, LESSONS describes what actually happened.
 | Record a lesson, or reconcile the guidance docs                          | skill docs-upkeep — `.claude/skills/docs-upkeep/SKILL.md` |
 
 **Checks:** `npm run audit:mobile` · `npm run audit:flicker` · `npm run audit:shell`
-· `npm run audit:docs`.
+· `npm run audit:logger` · `npm run audit:docs`.
 Each is narrow, and `docs/LESSONS.md` § Testing states what each is blind to.
 
 **Record what bit you.** `docs/LESSONS.md` logs traps and the decisions taken in
@@ -69,7 +69,8 @@ cannot see a flicker.
 - **skill ui-change** — `src/components/**`, `src/layouts/**`, `src/pages/**`
   markup, `src/styles/global.css`, `src/lib/theme.ts`, `src/lib/background.ts`,
   `src/lib/scrollLock.ts`. Verified by `npm run audit:mobile`,
-  `npm run audit:flicker` and `npm run audit:shell`.
+  `npm run audit:flicker`, `npm run audit:shell` and, for the Logger,
+  `npm run audit:logger`.
 - **skill db-change** — `supabase/migrations/**`, `supabase/functions/**`,
   `src/lib/queries.ts`, `src/lib/supabase.ts`, `src/lib/auth.ts`,
   `src/lib/share.ts`, DB row types. Verified by `npm test`, `npm run check`

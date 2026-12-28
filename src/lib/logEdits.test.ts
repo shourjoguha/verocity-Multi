@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addItem, addRoutine, addSet, addSubroutine, copyForward, isGroupComplete, nextSection, patchSetActual, setSubroutine, toggleItemNotation } from '@/lib/logEdits';
+import { removeGroup, removeItem, removeSet, restoreRemoved, addItem, addRoutine, addSet, addSubroutine, copyForward, isGroupComplete, nextSection, patchSetActual, setSubroutine, toggleItemNotation } from '@/lib/logEdits';
 import { cleanRoutine, isSubroutine, safeHref } from '@/lib/subroutine';
 import type { LogDocument, LogGroup } from '@/lib/types';
 
@@ -72,6 +72,46 @@ describe('cleanRoutine', () => {
     const r = cleanRoutine({ kind: 'nope', rounds: 99, items: [it2, { ...it2, primaryMetric: 'bogus' }] } as never)!;
     expect(r).toMatchObject({ kind: 'superset', rounds: 10 });
     expect(r.items[1].primaryMetric).toBe('reps');
+  });
+});
+
+describe('restoreRemoved', () => {
+  const doc = docWith(3, 3);
+  const group = doc.sections[0].groups[0];
+  const base = { sectionKey: 'primary' as const, gi: 0, group };
+  const ids = (d: LogDocument) => d.sections[0].groups.map((g) => g.items.map((it) => it.id));
+
+  it('puts back a movement, a set or a whole superset exactly where it was', () => {
+    expect(restoreRemoved(removeItem(doc, 0, 0, 1), { ...base, itemId: 'i1' })).toEqual(doc);
+    const marked = patchSetActual(doc, 0, 0, 0, 1, { reps: 7 });
+    const g = marked.sections[0].groups[0];
+    expect(restoreRemoved(removeSet(marked, 0, 0, 0, 1), { ...base, group: g, itemId: 'i0', ki: 1 })).toEqual(marked);
+    expect(restoreRemoved(removeGroup(doc, 0, 0), base)).toEqual(doc);
+  });
+
+  it('keeps what was logged between the delete and the undo', () => {
+    const logged = patchSetActual(removeItem(doc, 0, 0, 1), 0, 0, 0, 0, { completed: true });
+    const back = restoreRemoved(logged, { ...base, itemId: 'i1' });
+    expect(ids(back)).toEqual([['i0', 'i1', 'i2']]);
+    expect(back.sections[0].groups[0].items[0].sets[0].actual.completed).toBe(true);
+  });
+
+  it('brings a movement back alone if the rest of its superset has gone', () => {
+    const gone = removeGroup(removeItem(doc, 0, 0, 1), 0, 0);
+    const back = restoreRemoved(gone, { ...base, itemId: 'i1' });
+    expect(ids(back)).toEqual([['i1']]);
+    expect(back.sections[0].groups[0].kind).toBe('single');
+  });
+
+  it('does nothing twice, or for a set whose movement has gone', () => {
+    expect(restoreRemoved(doc, base)).toBe(doc);
+    expect(restoreRemoved(doc, { ...base, itemId: 'i1' })).toBe(doc);
+    const noItem = removeItem(doc, 0, 0, 0);
+    expect(restoreRemoved(noItem, { ...base, itemId: 'i0', ki: 0 })).toBe(noItem);
+  });
+
+  it('a superset cut down to one movement is no longer a superset', () => {
+    expect(removeItem(docWith(1, 2), 0, 0, 0).sections[0].groups[0].kind).toBe('single');
   });
 });
 

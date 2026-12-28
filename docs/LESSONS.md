@@ -253,6 +253,26 @@ that doesn't.
 → `src/components/ui/Modal.tsx`, `logger/SetEntrySheet.tsx`, `logger/MovementPicker.tsx`,
 `sheet-rise` in `global.css`, `src/lib/scrollLock.ts`
 
+### In the Logger, a movement or set you go back to is not on screen
+`[measured in Chromium]` with scroll anchoring switched off, as on iOS; not yet
+confirmed on a phone. Three causes, one symptom:
+- **Reopened from Done.** Un-logging or adding a set sends the movement back to
+  its section, but the focus card was pinned to another one (any logged set pins
+  it), so it reappeared as a one-line row far above. A reopened group now takes
+  the focus.
+- **The scroll was skipped.** `FocusAnchor` compared against the last focused
+  group, which was null with everything finished. It now records `NO_FOCUS`.
+- **Inside a superset it never scrolled**, on the theory that the card was
+  already on screen. Opening the last member folds the one above it, which
+  drags it up by ~400px. Chromium hides this with scroll anchoring; iOS Safari
+  has none. **Turn `overflow-anchor` off before believing a scroll test.**
+
+Found alongside: a toast over the Log button swallowed the tap. The message is
+now `pointer-events-none`; only its own button takes a tap.
+**Guarded:** `npm run audit:logger`, which fails on the build before this fix.
+→ `Logger.tsx` (`FocusAnchor`, the un-park effect), `Toaster.tsx`,
+`scripts/logger-probe.mjs`
+
 ### The picker's search field hides under the keyboard, sometimes
 `[argued — not reproduced]` on iOS; the new geometry is `[measured in Chromium]`
 with a faked `visualViewport`.
@@ -990,6 +1010,16 @@ the click event. The probe started its clock before Playwright's `click()`,
 which waits for frames first: ~450ms under software WebGL. It now times from the
 click event itself. Checked by delaying a close 300ms: the probe still fails.
 
+### A scripted swipe says the row does not open, and it does
+`[measured in Chromium]`
+Two tools lied about `logger/SwipeRow.tsx`. CDP `Input.synthesizeScrollGesture`
+returned success and never moved a small nested horizontal scroller. Playwright's
+`locator.tap()` scrolls a half-hidden target into view first, which closed the
+open row before the tap being tested. Use `Input.dispatchTouchEvent` move by move
+and `touchscreen.tap(x, y)`; and stop the finger before lifting, or a 30px nudge
+is a flick and opens the row.
+→ `scripts/logger-probe.mjs` (`drag`)
+
 ### audit:mobile passes on a page whose islands never hydrated
 `[measured in a cloud session, Oct 2026]`
 `astro dev` in a fresh cloud container answered every island module with
@@ -1475,6 +1505,7 @@ check clean, all 20 audit combinations pass" — none of which can see a flicker
 | Command | Catches | Cannot see |
 |---|---|---|
 | `npm run audit:mobile` | horizontal overflow, sub-44px targets, on every `/app` route at two widths — including the plan-dependent surfaces, since the fixture gained an active plan | **Opens no sheet and clicks nothing** — it loads routes. It measures a **resting** DOM, so nothing about a transition, a tween or an expand/collapse is visible to it. Fixtures for saved sessions, the library and `aspect_snapshots` are still thin (see below). |
+| `npm run audit:logger` | a movement, superset member or reopened set landing off screen in the Logger; delete and Undo; a toast taking taps; a swipe that deletes, sticks or blocks the page scroll | **Chromium only**, with scroll anchoring off to imitate iOS. Blind to the keyboard, to WebKit's sheet rendering and to how a swipe feels. |
 | `npm run audit:flicker` | scroll jump, `html`/`body` style writes on touch, two scrims at once, an animated scrim, a sheet lingering after the tap, focus moving after it settled, panel resizing mid-animation, a text field focused on open | **Chromium only.** Blind to the WebKit compositing and keyboard/viewport behaviour the original bug lived in. |
 | `npm run audit:docs` | code identifiers in the docs that no longer resolve | Whether a rule is **true**. `.lift` resolves fine; that it is wrong advice for a modal panel is invisible to it. |
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { RPE, type MetricKey } from '@/app.config';
 import type { JumpMarkKind, LogSet, SetActual } from '@/lib/types';
 import { StepperField } from '@/components/logger/StepperField';
@@ -65,7 +66,8 @@ function EntryOverlay({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  return (
+  // Portalled for the reason Modal is; this was the last sheet that was not.
+  return createPortal(
     // overflow-hidden + overscroll-contain hold the page still on touch; see
     // lib/scrollLock.ts. The keyboard inset is padding HERE rather than a
     // margin on the panel, so it never disturbs the panel's own box.
@@ -88,7 +90,8 @@ function EntryOverlay({
       >
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
