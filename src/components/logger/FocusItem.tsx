@@ -17,8 +17,8 @@ import { copyPreviousPatch, previousLoggedSet, rpeScale, rpeTapPatch, selectedRp
 //
 // A VIEW, not a second logger. Every write goes through the callbacks, which
 // the Logger binds to the same `patchSetActual` calls the set row and
-// SetEntrySheet make; logging patches `{ completed: true }` and nothing else,
-// exactly as the sheet's Log does. Which fields render is SetFields' decision,
+// SetEntrySheet make; logging is `setSetDone` and nothing else, exactly as the
+// sheet's Log is. Which fields render is SetFields' decision,
 // shared with the sheet. RPE is the one deliberate difference in shape: a
 // picker that starts EMPTY unless this set was rated (focusSet.ts), so a set
 // logged without touching it records RPE the way the sheet's untouched stepper

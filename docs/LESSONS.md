@@ -1922,6 +1922,16 @@ unfalsifiable from the page, where a wrong note that says too much is visible
 the moment it is read.
 → `src/lib/coach/governor.ts`, `supabase/migrations/0043_coach_briefs_notes.sql`
 
+### A field added to a logged set stops friends accepting your logs
+
+`vActual` in `src/lib/sharedLog.ts` refuses unknown keys, on purpose: a shared log
+is another user's input. So any new optional key on `SetActual` must be added to
+`ACTUAL_KEYS` in the same change, and either rebuilt or deliberately dropped.
+`doneAt` is dropped. Nothing else fails: the sender sees no error, and unit tests
+that build their own documents never carry the key.
+
+-> `src/lib/sharedLog.ts`, `src/lib/sharedLog.test.ts`
+
 ### The coach says no muscle group reaches its volume floor, and the athlete is right to doubt it
 `[measured against the live account — the finding was false for three of nine regions]`
 `training.hypertrophy.total-volume-short` reported "No muscle group reaches 10

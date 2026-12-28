@@ -48,6 +48,7 @@ import {
   moveGroupToSection,
   moveItemInGroup,
   patchSetActual,
+  setSetDone,
   removeGroup,
   removeItem,
   removeSet,
@@ -1408,13 +1409,18 @@ export default function Logger() {
     });
   }
 
+  // The moment to stamp on a tick. None while editing a past workout: a tap
+  // today says nothing about when that set was done.
+  const tickedAt = () => (editingRef.current ? null : new Date().toISOString());
+
   function toggleItemComplete(si: number, gi: number, ii: number) {
+    const at = tickedAt();
     setDoc((d) => {
       const it = d.sections[si].groups[gi].items[ii];
       const everyDone = it.sets.length > 0 && it.sets.every((s) => s.actual.completed);
       let next = d;
       it.sets.forEach((_, ki) => {
-        next = patchSetActual(next, si, gi, ii, ki, { completed: !everyDone });
+        next = setSetDone(next, si, gi, ii, ki, !everyDone, at);
       });
       return next;
     });
@@ -1616,7 +1622,8 @@ export default function Logger() {
                   }}
                   onToggle={() => {
                     activate(groupId);
-                    setDoc((d) => patchSetActual(d, si, gi, ii, ki, { completed: !set.actual.completed }));
+                    const at = tickedAt();
+                    setDoc((d) => setSetDone(d, si, gi, ii, ki, !set.actual.completed, at));
                   }}
                 />
                 {cliff ? (
@@ -1918,7 +1925,7 @@ export default function Logger() {
   }
 
   // Log the focus card's live set. The write is the one SetEntrySheet's Log
-  // makes — `{ completed: true }` on that set, nothing else. What follows is
+  // makes — `setSetDone` on that set, nothing else. What follows is
   // only where the card goes next: if that set finished the group, the group
   // parks into Done at once (the card is leaving it anyway, so parking now is
   // one change on screen rather than two) and focus follows the work again;
@@ -1927,8 +1934,9 @@ export default function Logger() {
   function logFocusSet(si: number, gi: number, ii: number, ki: number) {
     const groupId = doc.sections[si].groups[gi].id;
     activate(groupId);
-    const after = patchSetActual(doc, si, gi, ii, ki, { completed: true });
-    setDoc((d) => patchSetActual(d, si, gi, ii, ki, { completed: true }));
+    const at = tickedAt();
+    const after = setSetDone(doc, si, gi, ii, ki, true, at);
+    setDoc((d) => setSetDone(d, si, gi, ii, ki, true, at));
     const g = after.sections[si].groups[gi];
     if (nextOpenSet(g)) {
       setFocus({ groupId });
@@ -1977,7 +1985,8 @@ export default function Logger() {
           onToggleSet={(ki) => {
             activate(group.id);
             const was = item.sets[ki].actual.completed;
-            setDoc((d) => patchSetActual(d, si, gi, ii, ki, { completed: !was }));
+            const at = tickedAt();
+            setDoc((d) => setSetDone(d, si, gi, ii, ki, !was, at));
           }}
           onAddSet={() => {
             activate(group.id);
@@ -2590,7 +2599,8 @@ export default function Logger() {
         onLog={() => {
           if (!entryFor || !entryItem) return;
           const { si, gi, ii, ki } = entryFor;
-          setDoc((d) => patchSetActual(d, si, gi, ii, ki, { completed: true }));
+          const at = tickedAt();
+          setDoc((d) => setSetDone(d, si, gi, ii, ki, true, at));
           setEntryFor(null);
         }}
         onCloneForward={() => {
